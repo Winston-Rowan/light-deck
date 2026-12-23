@@ -1,0 +1,1140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="MSI Mystic Light 灯效控制台 · 灯效、HSV 光色、亮度与速度">
+<title>灯效 · MYSTIC LIGHT</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23e8d5ae' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='16' r='4.2' fill='%23e8d5ae'/%3E%3Ccircle cx='16' cy='6' r='1.6' fill='%23f6ead2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..700&family=Jost:wght@300;400;500&family=Noto+Serif+SC:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#08070a;
+  --gold:#e8d5ae;
+  --gold-hi:#f6ead2;
+  --gold-mid:#b99a63;
+  --gold-dim:rgba(232,213,174,.44);
+  --gold-line:rgba(232,213,174,.14);
+  --warm:#f0b871;
+  --paper:#f2ece1;
+  --ui:"Jost","Avenir Next","Futura","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --display:"Bodoni Moda","Didot","Bodoni MT",Georgia,"Songti SC","SimSun",serif;
+  --serif-sc:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --c:255,0,0;
+}
+
+*{box-sizing:border-box}
+html{height:100%; overflow-x:hidden}
+body{
+  margin:0;
+  min-height:100vh;
+  min-height:100svh;
+  background:var(--ink);
+  color:var(--paper);
+  font-family:var(--ui);
+  display:flex;
+  flex-direction:column;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+  -webkit-user-select:none; user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:1px solid rgba(232,213,174,.55);outline-offset:2px}
+input[type=text]{user-select:text;-webkit-user-select:text}
+
+/* ---------- 氛围层 ---------- */
+.atmos{position:fixed; inset:0; pointer-events:none; z-index:0}
+.atmos.glow{
+  background:
+    radial-gradient(56vmin 56vmin at 44% 42%, rgba(var(--c),.14), rgba(var(--c),.035) 46%, transparent 72%),
+    radial-gradient(58vmin 58vmin at 50% 41%, rgba(232,213,174,.09), rgba(232,213,174,.025) 46%, transparent 72%),
+    radial-gradient(120vmin 72vmin at 8% 112%, rgba(107,85,40,.20), transparent 66%),
+    radial-gradient(90vmin 60vmin at 102% -12%, rgba(232,213,174,.055), transparent 62%);
+  transition:background .7s var(--ease);
+}
+.atmos.vignette{background:radial-gradient(125% 92% at 50% 44%, transparent 42%, rgba(0,0,0,.74) 100%)}
+.atmos.grain{
+  opacity:.045; mix-blend-mode:overlay; background-size:220px 220px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:relative; z-index:3;
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:clamp(14px,2.2vmin,24px) clamp(18px,3.4vw,46px);
+  animation:riseIn .8s var(--ease) .05s backwards;
+}
+.wordmark{
+  display:flex; align-items:baseline; gap:.85em;
+  font-family:var(--serif-sc); font-weight:300;
+  font-size:clamp(13px,1.6vmin,17px); letter-spacing:.42em; color:var(--gold);
+}
+.wordmark em{
+  font-style:normal; font-family:var(--ui); font-weight:300;
+  font-size:.58em; letter-spacing:.5em; color:var(--gold-dim);
+}
+.status-chip{
+  display:flex; align-items:center; gap:.7em;
+  font-size:clamp(9.5px,1.12vmin,12px); letter-spacing:.22em; color:var(--gold-dim);
+  white-space:nowrap; transition:color .4s var(--ease);
+}
+.status-chip .dot{
+  width:6px; height:6px; border-radius:50%; background:var(--gold-mid);
+  box-shadow:0 0 9px rgba(232,213,174,.65); transition:.4s var(--ease);
+}
+.status-chip.is-offline{color:rgba(255,255,255,.26)}
+.status-chip.is-offline .dot{background:#494950; box-shadow:none}
+
+/* ---------- 主布局 ---------- */
+.layout{
+  position:relative; z-index:1; flex:1; width:100%; max-width:1240px;
+  margin:0 auto;
+  display:grid; grid-template-columns:minmax(0,1.1fr) minmax(360px,.9fr);
+  gap:clamp(24px,4.6vw,72px); align-items:center;
+  padding:clamp(6px,1.6vh,20px) clamp(18px,4vw,52px) clamp(6px,1.4vh,16px);
+}
+
+/* ---------- 左侧舞台 ---------- */
+.stage{
+  display:flex; flex-direction:column; align-items:center;
+  gap:clamp(10px,2vmin,20px); min-width:0;
+  animation:riseIn .9s var(--ease) .12s backwards;
+}
+.dial-wrap{
+  position:relative;
+  width:clamp(290px, min(51vmin, 470px), 490px);
+  aspect-ratio:1;
+  display:grid; place-items:center; border-radius:50%;
+  animation:dialIn 1.05s var(--ease) .16s backwards;
+  transition:opacity .5s var(--ease), filter .5s var(--ease);
+}
+.aura{
+  position:absolute; inset:-16%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle at 50% 46%, rgba(var(--c),.36), rgba(var(--c),.11) 42%, transparent 68%);
+  filter:blur(6px); opacity:.92;
+  transition:background .5s var(--ease), opacity .5s var(--ease);
+}
+.dial-wrap::before{
+  content:""; position:absolute; inset:8.5%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle at 50% 41%, rgba(232,213,174,.11), rgba(232,213,174,.025) 54%, transparent 72%);
+  opacity:.9; transition:opacity .6s var(--ease);
+}
+.ring{position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none}
+.ring-hair{fill:none; stroke:rgba(232,213,174,.15); stroke-width:.5}
+.ticks line{stroke:rgba(232,213,174,.15); stroke-width:.55}
+.ticks line.major{stroke:rgba(232,213,174,.34); stroke-width:.8}
+.ring-track{fill:none; stroke:rgba(232,213,174,.09); stroke-width:1.5}
+.ring-prog{
+  fill:none; stroke:var(--ringcol,var(--gold)); stroke-width:2; stroke-linecap:round;
+  filter:drop-shadow(0 0 8px var(--ringglow, rgba(232,213,174,.4)));
+  transition:stroke .5s var(--ease), filter .5s var(--ease), opacity .4s var(--ease);
+}
+.ring-dot{
+  fill:var(--gold-hi);
+  filter:drop-shadow(0 0 10px var(--ringglow, rgba(232,213,174,.7)));
+  transition:fill .5s var(--ease), opacity .4s var(--ease);
+}
+.orbit{transform-origin:210px 210px; transform-box:view-box}
+.dial-wrap.is-flow .orbit{animation:orbit 9s linear infinite}
+.dial-wrap.is-off .aura{opacity:.15}
+.dial-wrap.is-off .ring-prog{opacity:.22}
+.dial-wrap.is-off .ring-dot{opacity:.3}
+.dial-wrap.is-flash .aura{animation:auraFlash .9s var(--ease)}
+
+.dial-core{
+  position:relative; z-index:1; display:flex; flex-direction:column; align-items:center;
+  text-align:center; padding:0 11%; max-width:100%;
+}
+.dial-kicker{
+  font-family:var(--serif-sc); font-weight:300;
+  font-size:clamp(9.5px,1.12vmin,12px); letter-spacing:.36em; color:var(--gold-dim);
+  margin-bottom:.8em; white-space:nowrap;
+}
+.dial-hex{
+  font-family:var(--display); font-weight:500;
+  font-size:clamp(2.45rem, 5.2vw, 4.3rem); line-height:.95; letter-spacing:.015em;
+  color:var(--paper); white-space:nowrap;
+  text-shadow:0 0 44px rgba(var(--c),.38);
+  transition:text-shadow .5s var(--ease), color .5s var(--ease);
+}
+.dial-rgb{
+  font-family:var(--ui); font-weight:300;
+  font-size:clamp(10px,1.22vmin,13px); letter-spacing:.32em; color:var(--gold-dim);
+  margin-top:.95em; font-variant-numeric:tabular-nums;
+}
+.dial-rule{width:34px; height:1px; background:rgba(232,213,174,.32); margin:1.15em 0 .95em}
+.dial-zone{
+  font-family:var(--serif-sc); font-weight:300;
+  font-size:clamp(11px,1.34vmin,14px); letter-spacing:.22em; color:var(--gold);
+}
+.dial-style{
+  font-family:var(--ui); font-weight:300;
+  font-size:clamp(10px,1.18vmin,12px); letter-spacing:.2em; color:var(--gold-dim);
+  margin-top:.55em;
+}
+.stage-hint{
+  margin:0; text-align:center;
+  font-family:var(--serif-sc); font-weight:300;
+  font-size:clamp(9.5px,1.15vmin,12px); line-height:1.75; letter-spacing:.16em;
+  color:rgba(242,236,225,.3);
+}
+
+/* ---------- 右侧调色台 ---------- */
+.panel{
+  position:relative;
+  border:1px solid rgba(232,213,174,.16); border-radius:20px;
+  background:linear-gradient(180deg, rgba(19,17,24,.84), rgba(10,9,14,.84));
+  backdrop-filter:blur(14px);
+  box-shadow:0 30px 90px rgba(0,0,0,.55), 0 0 80px rgba(232,213,174,.04);
+  padding:clamp(16px,2.2vmin,24px) clamp(18px,2.1vw,26px) clamp(16px,2.2vmin,22px);
+  display:flex; flex-direction:column; gap:clamp(11px,1.75vmin,17px);
+  animation:riseIn .95s var(--ease) .24s backwards;
+}
+.panel::before{
+  content:""; position:absolute; top:0; left:14%; right:14%; height:1px;
+  background:linear-gradient(90deg, transparent, rgba(246,234,210,.4), transparent);
+  pointer-events:none;
+}
+.panel-head{display:flex; align-items:center; justify-content:space-between; gap:12px}
+.panel-title{
+  font-family:var(--serif-sc); font-weight:500;
+  font-size:clamp(13px,1.5vmin,16px); letter-spacing:.34em; color:var(--gold);
+}
+.panel-sub{
+  font-family:var(--ui); font-weight:300;
+  font-size:clamp(8.5px,.98vmin,10.5px); letter-spacing:.42em;
+  color:rgba(232,213,174,.3); margin-top:.35em;
+}
+.panel-tag{
+  font-family:var(--ui); font-weight:300;
+  font-size:clamp(9.5px,1.06vmin,11.5px); letter-spacing:.18em;
+  color:var(--gold-dim); border:1px solid var(--gold-line);
+  border-radius:999px; padding:.42em .85em .38em;
+  background:rgba(232,213,174,.03); white-space:nowrap;
+}
+
+.section{
+  display:flex; flex-direction:column; gap:.68em;
+  padding-top:clamp(10px,1.35vmin,14px);
+  border-top:1px solid rgba(232,213,174,.09);
+}
+.sec-head{display:flex; align-items:baseline; gap:.68em}
+.sec-zh{
+  font-family:var(--serif-sc); font-weight:500;
+  font-size:clamp(11px,1.22vmin,13px); letter-spacing:.26em;
+  color:rgba(232,213,174,.82);
+}
+.sec-en{
+  font-family:var(--ui); font-weight:300;
+  font-size:clamp(8.5px,.98vmin,10.5px); letter-spacing:.36em;
+  color:rgba(232,213,174,.3);
+}
+.sec-meta{
+  margin-left:auto; font-family:var(--ui); font-weight:300;
+  font-size:clamp(9.5px,1.06vmin,11.5px); letter-spacing:.12em;
+  color:rgba(232,213,174,.44); font-variant-numeric:tabular-nums;
+  max-width:52%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+
+/* 灯效风格 */
+.styles{
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;
+  max-height:138px; overflow-y:auto; padding-right:4px;
+  scrollbar-width:thin; scrollbar-color:rgba(232,213,174,.22) transparent;
+  overscroll-behavior:contain;
+}
+.styles::-webkit-scrollbar{width:3px}
+.styles::-webkit-scrollbar-thumb{background:rgba(232,213,174,.2); border-radius:2px}
+.style-chip{
+  display:flex; align-items:center; justify-content:center;
+  padding:.56em .32em .52em; border:1px solid var(--gold-line); border-radius:10px;
+  background:rgba(232,213,174,.025); color:var(--gold-dim);
+  font-family:var(--ui); font-weight:300;
+  font-size:clamp(9.5px,1.05vmin,11.5px); letter-spacing:.06em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  transition:color .3s var(--ease), background .3s var(--ease), border-color .3s var(--ease), box-shadow .3s var(--ease);
+}
+.style-chip:hover{color:var(--gold); border-color:rgba(232,213,174,.4); background:rgba(232,213,174,.06)}
+.style-chip.is-on{
+  color:var(--ink); font-weight:500; border-color:var(--gold);
+  background:linear-gradient(135deg,var(--gold-hi),var(--gold));
+  box-shadow:0 0 20px rgba(232,213,174,.18);
+}
+
+/* 光色 */
+.color-top{display:flex; align-items:center; gap:13px}
+.swatch{
+  position:relative; width:48px; height:48px; border-radius:14px; padding:0; overflow:hidden;
+  border:1px solid rgba(232,213,174,.32); background:var(--gold); flex:none;
+  box-shadow:0 8px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35);
+  transition:transform .25s var(--ease), box-shadow .3s var(--ease);
+}
+.swatch:hover{transform:translateY(-1px); box-shadow:0 10px 28px rgba(0,0,0,.45), 0 0 20px rgba(var(--c),.35)}
+.swatch-core{position:absolute; inset:0; display:block; background:#ff0000; transition:background .25s var(--ease)}
+.swatch input[type=color]{position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; border:0; padding:0}
+.hex-field{
+  display:flex; align-items:center; gap:.25em; flex:1; min-width:0;
+  border-bottom:1px solid var(--gold-line); padding-bottom:.22em;
+  transition:border-color .3s var(--ease);
+}
+.hex-field:focus-within{border-color:rgba(232,213,174,.5)}
+.hex-field .hash{font-family:var(--display); font-size:1.35rem; color:var(--gold-dim)}
+.hex-field input{
+  width:100%; min-width:0; background:none; border:0; outline:none; padding:0;
+  font-family:var(--display); font-weight:500;
+  font-size:clamp(1.3rem,1.85vmin,1.65rem); letter-spacing:.05em;
+  color:var(--gold-hi); text-transform:uppercase;
+}
+.presets{display:flex; justify-content:space-between; gap:6px; padding:.1em 2px}
+.preset-dot{
+  width:20px; height:20px; border-radius:50%; padding:0;
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 2px 8px rgba(0,0,0,.35);
+  transition:transform .22s var(--ease), box-shadow .25s var(--ease);
+}
+.preset-dot:hover{transform:scale(1.18)}
+.preset-dot.is-on{
+  transform:scale(1.08);
+  box-shadow:0 0 0 1px var(--ink), 0 0 0 2px var(--gold), 0 0 18px rgba(232,213,174,.35);
+}
+
+.channels{display:flex; flex-direction:column; gap:.5em; margin-top:.1em}
+.chan{
+  display:grid; grid-template-columns:16px 1fr 42px; align-items:center; gap:10px;
+  cursor:pointer;
+}
+.chan .ch{
+  font-family:var(--serif-sc); font-size:10.5px; letter-spacing:.1em;
+  color:var(--gold-dim); text-align:center;
+}
+.chan output{
+  font-family:var(--ui); font-weight:300; font-size:11px; letter-spacing:.03em;
+  color:var(--gold); text-align:right; font-variant-numeric:tabular-nums;
+}
+.chan input[type=range]{
+  -webkit-appearance:none; appearance:none; width:100%; height:5px; border-radius:3px;
+  outline:none; cursor:pointer;
+  background:rgba(232,213,174,.13);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);
+}
+.chan input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none; appearance:none; width:13px; height:13px; border-radius:50%;
+  background:var(--gold-hi); cursor:pointer;
+  box-shadow:0 0 10px rgba(232,213,174,.65), 0 0 0 1px rgba(8,7,10,.65);
+  transition:transform .15s var(--ease);
+}
+.chan input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.18)}
+.chan input[type=range]::-moz-range-thumb{
+  width:13px; height:13px; border:0; border-radius:50%; background:var(--gold-hi);
+  box-shadow:0 0 10px rgba(232,213,174,.65); cursor:pointer;
+}
+
+/* 亮度 / 速度 */
+.fx{display:flex; flex-direction:column; gap:.72em}
+.fx-row{display:flex; flex-direction:column; gap:.42em}
+.fx-head{display:flex; align-items:baseline; gap:.62em}
+.fx-val{
+  margin-left:auto; font-family:var(--ui); font-weight:300;
+  font-size:11px; letter-spacing:.1em; color:var(--gold-dim);
+  font-variant-numeric:tabular-nums;
+}
+.segs{display:flex; gap:6px}
+.seg{
+  flex:1; height:22px; border-radius:6px; padding:0;
+  border:1px solid var(--gold-line); background:rgba(232,213,174,.028);
+  color:rgba(232,213,174,.35); font-family:var(--ui); font-weight:300;
+  font-size:10px; letter-spacing:.06em;
+  transition:all .25s var(--ease);
+}
+.seg:hover:not(.is-on){border-color:rgba(232,213,174,.4); background:rgba(232,213,174,.07); color:var(--gold)}
+.seg.is-on{
+  color:var(--ink); font-weight:500; border-color:var(--gold);
+  background:linear-gradient(180deg,var(--gold-hi),var(--gold));
+  box-shadow:0 0 16px rgba(232,213,174,.18);
+}
+
+.live-note{
+  display:flex; align-items:center; justify-content:center; gap:.7em;
+  padding:.75em 0 .1em;
+  font-family:var(--serif-sc); font-weight:300;
+  font-size:clamp(10px,1.1vmin,12px); letter-spacing:.24em; color:var(--gold-dim);
+}
+.live-dot{
+  width:5px; height:5px; border-radius:50%; background:var(--gold-mid);
+  box-shadow:0 0 8px rgba(232,213,174,.65);
+  animation:livePulse 2.4s ease-in-out infinite;
+}
+@keyframes livePulse{0%,100%{opacity:.45; transform:scale(.9)} 50%{opacity:1; transform:scale(1.1)}}
+
+/* 弹层按钮（离线重试） */
+.apply{
+  position:relative; display:flex; align-items:center; justify-content:center; gap:.7em;
+  width:100%; height:50px; margin-top:.15em; border:0; border-radius:999px;
+  background:linear-gradient(135deg,#f6ead2 0%,#e8d5ae 48%,#c9aa6d 100%);
+  color:#0b090e; font-family:var(--ui); font-weight:500;
+  font-size:clamp(12px,1.28vmin,14px); letter-spacing:.32em;
+  box-shadow:0 12px 38px rgba(232,213,174,.22), inset 0 1px 0 rgba(255,255,255,.55);
+  transition:transform .2s var(--ease), box-shadow .3s var(--ease), opacity .3s var(--ease);
+  overflow:hidden;
+}
+.apply::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(100deg, transparent 20%, rgba(255,255,255,.55) 48%, transparent 76%);
+  transform:translateX(-120%); transition:transform .8s var(--ease);
+}
+.apply:hover::after{transform:translateX(120%)}
+.apply:hover{transform:translateY(-1px); box-shadow:0 16px 48px rgba(232,213,174,.34), inset 0 1px 0 rgba(255,255,255,.6)}
+.apply:active{transform:scale(.985)}
+.apply:disabled{opacity:.55; cursor:wait; transform:none}
+.apply-mark{font-size:.9em; opacity:.75}
+
+/* ---------- 底栏 ---------- */
+.footer{
+  position:relative; z-index:3; display:flex; flex-direction:column; align-items:center;
+  gap:.5em; padding:clamp(6px,1.2vh,12px) 20px clamp(12px,2vh,20px);
+  animation:fadeIn .95s var(--ease) .32s backwards;
+}
+.actions{display:flex; align-items:center; justify-content:center; gap:clamp(8px,1.5vw,20px); flex-wrap:wrap}
+.divider{width:1px; height:12px; background:var(--gold-line); display:inline-block}
+.ghost{
+  display:inline-flex; align-items:center; gap:.5em; background:none; border:0;
+  padding:.42em .2em; color:var(--gold-dim);
+  font-family:var(--ui); font-weight:300;
+  font-size:clamp(10px,1.08vw,12px); letter-spacing:.2em;
+  transition:color .3s var(--ease);
+}
+.ghost:hover{color:var(--gold)}
+.ghost:disabled{opacity:.4; cursor:default}
+.ghost-led{
+  width:5px; height:5px; border-radius:50%; background:var(--gold-mid);
+  box-shadow:0 0 8px rgba(232,213,174,.55);
+}
+.fineprint{
+  font-family:var(--ui); font-weight:300; font-size:9.5px; letter-spacing:.26em;
+  color:rgba(232,213,174,.24); text-align:center;
+}
+
+/* ---------- Toast ---------- */
+.toast{
+  position:fixed; left:50%; bottom:clamp(62px,8.5vh,92px); z-index:30;
+  transform:translate(-50%,14px); opacity:0; pointer-events:none;
+  padding:.78em 1.5em; border:1px solid rgba(232,213,174,.4); border-radius:999px;
+  background:rgba(12,10,14,.92); backdrop-filter:blur(14px);
+  box-shadow:0 18px 60px rgba(0,0,0,.6), 0 0 40px rgba(232,213,174,.10);
+  font-family:var(--serif-sc); font-weight:300; font-size:12.5px; letter-spacing:.14em;
+  color:var(--gold); white-space:nowrap; max-width:90vw; overflow:hidden; text-overflow:ellipsis;
+  transition:opacity .35s var(--ease), transform .35s var(--ease);
+}
+.toast.is-show{opacity:1; transform:translate(-50%,0)}
+
+/* ---------- 离线遮罩 ---------- */
+.offline{
+  position:fixed; inset:0; z-index:40; display:grid; place-items:center; padding:6vmin;
+  background:rgba(4,3,6,.82); backdrop-filter:blur(8px);
+  animation:fadeIn .25s var(--ease);
+}
+.offline[hidden]{display:none}
+.offline-card{
+  width:min(430px,100%); padding:2em 2em 1.8em; text-align:center;
+  border:1px solid rgba(232,213,174,.22); border-radius:18px;
+  background:linear-gradient(180deg,#131118,#0b0910);
+  box-shadow:0 30px 90px rgba(0,0,0,.7), 0 0 60px rgba(232,213,174,.05);
+  animation:sheetIn .3s var(--ease);
+}
+.offline-k{
+  font-family:var(--ui); font-size:10px; letter-spacing:.5em;
+  color:rgba(232,213,174,.32); margin-bottom:1.2em;
+}
+.offline-card h2{
+  margin:0 0 .75em; font-family:var(--serif-sc); font-weight:300;
+  font-size:1.25rem; letter-spacing:.22em; color:var(--gold);
+}
+.offline-card p{
+  margin:0 0 1.6em; font-size:12.5px; line-height:1.9; letter-spacing:.08em;
+  color:rgba(242,236,225,.55);
+}
+
+/* ---------- 动画 ---------- */
+@keyframes riseIn{from{opacity:0; transform:translateY(16px)} to{opacity:1; transform:none}}
+@keyframes fadeIn{from{opacity:0} to{opacity:1}}
+@keyframes dialIn{from{opacity:0; transform:scale(.965)} to{opacity:1; transform:none}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes auraFlash{
+  0%{filter:blur(6px) brightness(1); opacity:.92}
+  30%{filter:blur(6px) brightness(1.7); opacity:1}
+  100%{filter:blur(6px) brightness(1); opacity:.92}
+}
+@keyframes sheetIn{from{opacity:0; transform:translateY(14px) scale(.985)} to{opacity:1; transform:none}}
+
+/* ---------- 自适应 ---------- */
+@media (max-width: 1020px){
+  .layout{
+    grid-template-columns:1fr; max-width:620px; gap:22px;
+    align-items:start; padding-top:8px;
+  }
+  .stage{gap:12px}
+  .dial-wrap{width:min(76vw, 360px)}
+  .panel{width:100%}
+  .stage-hint{max-width:34em}
+}
+@media (max-height: 800px) and (min-width: 1021px){
+  .dial-wrap{width:clamp(270px, min(46vmin, 420px), 430px)}
+  .layout{padding-top:2px; padding-bottom:2px}
+  .styles{max-height:94px}
+  .panel{gap:11px}
+  .color-top .swatch{width:44px; height:44px}
+  .apply{height:46px}
+}
+@media (max-width: 560px){
+  .topbar{padding:14px 18px}
+  .layout{padding-left:14px; padding-right:14px}
+  .panel{padding:16px 15px}
+  .presets{gap:4px}
+  .preset-dot{width:18px; height:18px}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{
+    animation-duration:.01ms !important; animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="atmos glow" aria-hidden="true"></div>
+<div class="atmos vignette" aria-hidden="true"></div>
+<div class="atmos grain" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="wordmark"><span>灯效</span><em>MYSTIC LIGHT</em></div>
+  <div class="status-chip is-offline" id="connChip">
+    <span class="dot"></span><span id="connText">正在连接</span>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage" aria-label="灯光预览">
+    <div class="dial-wrap" id="dialWrap">
+      <div class="aura" aria-hidden="true"></div>
+      <svg class="ring" viewBox="0 0 420 420" aria-hidden="true">
+        <circle class="ring-hair" cx="210" cy="210" r="203"/>
+        <g id="ticks" class="ticks"></g>
+        <circle class="ring-track" cx="210" cy="210" r="184"/>
+        <g id="orbit" class="orbit">
+          <circle class="ring-prog" id="ringProg" cx="210" cy="210" r="184"/>
+          <circle class="ring-dot" id="ringDot" cx="210" cy="26" r="5"/>
+        </g>
+      </svg>
+      <div class="dial-core" aria-live="polite">
+        <div class="dial-kicker">当前光色 · CURRENT</div>
+        <div class="dial-hex" id="dialHex">#FF0000</div>
+        <div class="dial-rgb" id="dialRgb">HSV · H 0° · S 100% · V 100%</div>
+        <div class="dial-rule"></div>
+        <div class="dial-zone" id="dialZone">全部灯光 · ALL LIGHTS</div>
+        <div class="dial-style" id="dialStyle">—</div>
+      </div>
+    </div>
+
+    <p class="stage-hint">调色 · 选择灯效 · 修改即时生效<br>所有灯光同步生效</p>
+  </section>
+
+  <section class="panel" id="panel" aria-label="灯效设置">
+    <div class="panel-head">
+      <div>
+        <div class="panel-title">调色台</div>
+        <div class="panel-sub">CONTROL DECK</div>
+      </div>
+      <div class="panel-tag">全部灯光</div>
+    </div>
+
+    <div class="section">
+      <div class="sec-head">
+        <span class="sec-zh">灯效</span><span class="sec-en">STYLE</span>
+        <span class="sec-meta" id="styleMeta">NoAnimation</span>
+      </div>
+      <div class="styles" id="styleGrid" role="radiogroup" aria-label="灯效风格"></div>
+    </div>
+
+    <div class="section">
+      <div class="sec-head">
+        <span class="sec-zh">光色</span><span class="sec-en">COLOR</span>
+        <span class="sec-meta" id="colorMeta">#FF0000</span>
+      </div>
+      <div class="color-top">
+        <button type="button" class="swatch" id="swatch" aria-label="打开系统取色器">
+          <span class="swatch-core" id="swatchCore"></span>
+          <input type="color" id="colorPicker" value="#ff0000" tabindex="-1" aria-hidden="true">
+        </button>
+        <div class="hex-field">
+          <span class="hash">#</span>
+          <input id="hexInput" type="text" maxlength="6" spellcheck="false" autocomplete="off" aria-label="十六进制颜色" value="FF0000">
+        </div>
+      </div>
+      <div class="presets" id="presets" aria-label="预设颜色"></div>
+      <div class="channels">
+        <label class="chan chan-h"><span class="ch">H</span><input type="range" id="rangeH" min="0" max="360" value="0" aria-label="色相 Hue"><output id="valH">0°</output></label>
+        <label class="chan chan-s"><span class="ch">S</span><input type="range" id="rangeS" min="0" max="100" value="100" aria-label="饱和度 Saturation"><output id="valS">100%</output></label>
+        <label class="chan chan-v"><span class="ch">V</span><input type="range" id="rangeV" min="0" max="100" value="100" aria-label="明度 Value"><output id="valV">100%</output></label>
+      </div>
+    </div>
+
+    <div class="section fx">
+      <div class="fx-row">
+        <div class="fx-head">
+          <span class="sec-zh">亮度</span><span class="sec-en">BRIGHTNESS</span>
+          <span class="fx-val" id="brightVal">5 / 5</span>
+        </div>
+        <div class="segs" id="brightSegs" role="group" aria-label="亮度"></div>
+      </div>
+      <div class="fx-row">
+        <div class="fx-head">
+          <span class="sec-zh">速度</span><span class="sec-en">SPEED</span>
+          <span class="fx-val" id="speedVal">1 / 3</span>
+        </div>
+        <div class="segs" id="speedSegs" role="group" aria-label="速度"></div>
+      </div>
+    </div>
+
+    <div class="live-note"><span class="live-dot" aria-hidden="true"></span>修改即时生效 · LIVE</div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="actions">
+    <button type="button" class="ghost" id="offBtn"><span class="ghost-led" aria-hidden="true"></span>关闭灯效</button>
+    <span class="divider" aria-hidden="true"></span>
+    <button type="button" class="ghost" id="restoreBtn">恢复原状</button>
+    <span class="divider" aria-hidden="true"></span>
+    <button type="button" class="ghost" id="refreshBtn">刷新</button>
+    <span class="divider" aria-hidden="true"></span>
+    <button type="button" class="ghost" id="quitBtn">退出</button>
+  </div>
+  <div class="fineprint" id="footerNote">MSI_MB · MYSTIC LIGHT SDK</div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="offline" id="offline" hidden>
+  <div class="offline-card">
+    <div class="offline-k">NO SIGNAL</div>
+    <h2 id="offlineTitle">未连接到灯控服务</h2>
+    <p id="offlineDesc">请双击桌面上的「MSI RGB 灯效」快捷方式启动本地服务，然后重试。服务就绪后本页面会自动恢复控制。</p>
+    <button type="button" class="apply" id="retryBtn"><span>重新连接 · RETRY</span></button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (s) => document.querySelector(s);
+  const clampByte = (n) => Math.min(255, Math.max(0, Number.isFinite(+n) ? Math.round(+n) : 0));
+
+  const STYLE_LABELS = {
+    'Off': '关闭',
+    'Rainbow': '彩虹',
+    'Flame': '火焰',
+    'Meteor': '流星',
+    'Stack': '堆叠',
+    'Breathing': '呼吸',
+    'Flashing': '闪烁',
+    'NoAnimation': '常亮',
+    'Lightning': '闪电',
+    'CPUTemp': '温度',
+    'MusicConcert': '音乐·现场',
+    'MusicMusic': '音乐·律动',
+    'MusicRecreation': '音乐·氛围',
+    'ColorRing': '色环',
+    'Planetary': '行星',
+    'DoubleMeteor': '双流星',
+    'Energy': '能量',
+    'JCORSAIR_Clock': '海盗船·时钟',
+    'JCORSAIR_ColorPulse': '海盗船·脉冲',
+    'JCORSAIR_ColorShift': '海盗船·渐变',
+    'JCORSAIR_ColorWave': '海盗船·波浪',
+    'JCORSAIR_Visor': '海盗船·面罩',
+    'RainbowDoubleflashing': '彩虹双闪',
+    'Weather': '天气',
+    'Direct Lighting Control': '直接控制',
+    'Direct All Sync': '全部同步'
+  };
+  const STYLE_ORDER = [
+    'Off', 'NoAnimation', 'Breathing', 'Rainbow', 'Flashing', 'ColorRing', 'Meteor',
+    'Direct Lighting Control', 'Direct All Sync', 'CPUTemp', 'Lightning', 'Stack',
+    'Planetary', 'DoubleMeteor', 'Energy', 'Weather', 'RainbowDoubleflashing'
+  ];
+  const STATIC_STYLES = new Set(['Off', 'NoAnimation', 'Direct Lighting Control', 'Direct All Sync']);
+  const PRESETS = [
+    { hex: '#E8D5AE', name: '香槟金' },
+    { hex: '#FF8A3D', name: '琥珀' },
+    { hex: '#FF3B30', name: '绯红' },
+    { hex: '#FF6B9E', name: '玫粉' },
+    { hex: '#5EE6A8', name: '薄荷' },
+    { hex: '#59D8FF', name: '冰青' },
+    { hex: '#A78BFA', name: '堇紫' },
+    { hex: '#FFF4E0', name: '暖白' }
+  ];
+
+  const state = {
+    device: 'MSI_MB',
+    zones: [],
+    style: 'NoAnimation',
+    h: 0, s: 100, v: 100,
+    brightness: 5, maxBrightness: 5,
+    speed: 1, maxSpeed: 3,
+    busy: false,
+    online: false
+  };
+
+  function readStore(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function writeStore(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
+
+  const hexOf = (r, g, b) =>
+    [r, g, b].map((v) => clampByte(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+
+  function parseHex(str) {
+    const raw = String(str || '').replace(/[^0-9a-fA-F]/g, '');
+    if (raw.length !== 6) return null;
+    return {
+      r: parseInt(raw.slice(0, 2), 16),
+      g: parseInt(raw.slice(2, 4), 16),
+      b: parseInt(raw.slice(4, 6), 16)
+    };
+  }
+
+  function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.min(100, Math.max(0, s)) / 100;
+    v = Math.min(100, Math.max(0, v)) / 100;
+    const c = v * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return {
+      r: Math.round((r + m) * 255),
+      g: Math.round((g + m) * 255),
+      b: Math.round((b + m) * 255)
+    };
+  }
+
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    const s = max === 0 ? 0 : d / max * 100;
+    const v = max * 100;
+    return { h: Math.round(h), s: Math.round(s), v: Math.round(v) };
+  }
+
+  const styleLabel = (s) => STYLE_LABELS[s] || s;
+
+  async function api(path, opts = {}) {
+    const init = Object.assign({ cache: 'no-store', headers: {} }, opts);
+    if (init.body && typeof init.body !== 'string') {
+      init.body = JSON.stringify(init.body);
+      init.headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(path, init);
+    let data = null;
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok || !data || data.ok === false) {
+      throw new Error(data && data.error ? data.error : ('HTTP ' + res.status));
+    }
+    return data;
+  }
+
+  /* ---------- 视觉预览 ---------- */
+  function updateCssColor(rgb) {
+    const { r, g, b } = rgb;
+    const style = state.style;
+    document.documentElement.style.setProperty('--c', `${r},${g},${b}`);
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const off = style === 'Off';
+    const ring = off ? 'rgba(232,213,174,.35)' : (lum < 26 ? '#e8d5ae' : `rgb(${r},${g},${b})`);
+    const wrap = $('#dialWrap');
+    wrap.style.setProperty('--ringcol', ring);
+    wrap.style.setProperty('--ringglow', off ? 'transparent' : `rgba(${r},${g},${b},.55)`);
+    wrap.classList.toggle('is-off', off);
+    wrap.classList.toggle('is-flow', !STATIC_STYLES.has(style));
+  }
+
+  function setRange(id, outId, val, max, text) {
+    const el = $(id);
+    el.value = String(val);
+    el.style.setProperty('--fill', (val / max * 100).toFixed(1) + '%');
+    $(outId).textContent = text;
+  }
+
+  function updateColorTracks() {
+    const h = state.h, s = state.s, v = state.v;
+    const hueTrack = 'linear-gradient(90deg, hsl(0,90%,55%), hsl(60,90%,55%), hsl(120,90%,55%), hsl(180,90%,55%), hsl(240,90%,55%), hsl(300,90%,55%), hsl(360,90%,55%))';
+    const s0 = hsvToRgb(h, 0, v), s1 = hsvToRgb(h, 100, v);
+    const sTrack = `linear-gradient(90deg, rgb(${s0.r},${s0.g},${s0.b}), rgb(${s1.r},${s1.g},${s1.b}))`;
+    const v1 = hsvToRgb(h, s, 100);
+    const vTrack = `linear-gradient(90deg, rgb(0,0,0), rgb(${v1.r},${v1.g},${v1.b}))`;
+    $('#rangeH').style.background = hueTrack;
+    $('#rangeS').style.background = sTrack;
+    $('#rangeV').style.background = vTrack;
+  }
+
+  function renderPreview() {
+    const rgb = hsvToRgb(state.h, state.s, state.v);
+    const hex = hexOf(rgb.r, rgb.g, rgb.b);
+    $('#dialHex').textContent = '#' + hex;
+    $('#dialRgb').textContent = `HSV · H ${state.h}° · S ${state.s}% · V ${state.v}%`;
+    $('#dialStyle').textContent = `${styleLabel(state.style)} · ${state.style}`;
+    $('#colorMeta').textContent = `${state.h}° · ${state.s}% · ${state.v}%`;
+    $('#styleMeta').textContent = state.style;
+
+    const cssRgb = `rgb(${rgb.r},${rgb.g},${rgb.b})`;
+    $('#swatchCore').style.background = cssRgb;
+    $('#swatch').style.background = cssRgb;
+    $('#colorPicker').value = '#' + hex.toLowerCase();
+    $('#hexInput').value = hex;
+    setRange('#rangeH', '#valH', state.h, 360, state.h + '°');
+    setRange('#rangeS', '#valS', state.s, 100, state.s + '%');
+    setRange('#rangeV', '#valV', state.v, 100, state.v + '%');
+    updateColorTracks();
+
+    document.querySelectorAll('.preset-dot').forEach((btn) => {
+      btn.classList.toggle('is-on', (btn.dataset.hex || '').toUpperCase() === '#' + hex);
+    });
+    updateCssColor(rgb);
+  }
+
+  function setColorFromRgb(r, g, b) {
+    const hsv = rgbToHsv(clampByte(r), clampByte(g), clampByte(b));
+    if (hsv.s > 0 && hsv.v > 0) state.h = hsv.h;
+    state.s = hsv.s;
+    state.v = hsv.v;
+    renderPreview();
+  }
+
+  function renderStyles(styles) {
+    const grid = $('#styleGrid');
+    grid.innerHTML = '';
+    const ordered = [...styles].sort((a, b) => {
+      const ia = STYLE_ORDER.indexOf(a);
+      const ib = STYLE_ORDER.indexOf(b);
+      const wa = ia < 0 ? 999 : ia;
+      const wb = ib < 0 ? 999 : ib;
+      return wa - wb || a.localeCompare(b);
+    });
+    ordered.forEach((s) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'style-chip' + (s === state.style ? ' is-on' : '');
+      btn.dataset.style = s;
+      btn.title = s;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', s === state.style ? 'true' : 'false');
+      btn.textContent = styleLabel(s);
+      btn.addEventListener('click', () => {
+        state.style = s;
+        document.querySelectorAll('.style-chip').forEach((b) => {
+          const on = b.dataset.style === s;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        renderPreview();
+        scheduleApply(0);
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function buildSegs(container, max, current, onPick) {
+    container.innerHTML = '';
+    for (let i = 1; i <= max; i++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg' + (i === current ? ' is-on' : '');
+      b.textContent = String(i);
+      b.setAttribute('aria-pressed', i === current ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        onPick(i);
+        renderSegs();
+        scheduleApply(0);
+      });
+      container.appendChild(b);
+    }
+  }
+
+  function renderSegs() {
+    buildSegs($('#brightSegs'), state.maxBrightness, state.brightness, (v) => { state.brightness = v; });
+    buildSegs($('#speedSegs'), state.maxSpeed, state.speed, (v) => { state.speed = v; });
+    $('#brightVal').textContent = `${state.brightness} / ${state.maxBrightness}`;
+    $('#speedVal').textContent = `${state.speed} / ${state.maxSpeed}`;
+  }
+
+  function syncControlsFromZone(zone) {
+    if (!zone) return;
+    state.style = zone.style || 'NoAnimation';
+    const hsv = rgbToHsv(clampByte(zone.r), clampByte(zone.g), clampByte(zone.b));
+    if (hsv.s > 0 && hsv.v > 0) state.h = hsv.h;
+    state.s = hsv.s;
+    state.v = hsv.v;
+    state.maxBrightness = Math.max(1, Number(zone.maxBrightness) || 5);
+    state.maxSpeed = Math.max(1, Number(zone.maxSpeed) || 3);
+    state.brightness = Math.min(state.maxBrightness, Math.max(1, Number(zone.brightness) || 1));
+    state.speed = Math.min(state.maxSpeed, Math.max(1, Number(zone.speed) || 1));
+    renderStyles(Array.isArray(zone.styles) ? zone.styles : [zone.style || 'NoAnimation']);
+    renderSegs();
+    renderPreview();
+  }
+
+  function applyServerState(data) {
+    if (Array.isArray(data.zones)) state.zones = data.zones;
+    if (data.device) state.device = data.device;
+    if (state.zones.length > 0) syncControlsFromZone(state.zones[0]);
+    updateFooter();
+  }
+
+  function updateFooter() {
+    $('#footerNote').textContent = `${state.device} · MYSTIC LIGHT SDK`;
+  }
+
+  function setOnline(online) {
+    state.online = online;
+    const chip = $('#connChip');
+    chip.classList.toggle('is-offline', !online);
+    $('#connText').textContent = online ? 'MSI CENTER 已就绪' : '服务离线';
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('is-show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('is-show'), 2600);
+  }
+
+  function flashDial() {
+    const wrap = $('#dialWrap');
+    wrap.classList.remove('is-flash');
+    void wrap.offsetWidth;
+    wrap.classList.add('is-flash');
+    setTimeout(() => wrap.classList.remove('is-flash'), 950);
+  }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    ['#offBtn', '#restoreBtn', '#refreshBtn'].forEach((s) => { $(s).disabled = busy; });
+  }
+
+  /* ---------- 数据加载与操作 ---------- */
+  let applyTimer = null;
+  let applying = false;
+  let applyAgain = false;
+
+  function cancelPendingApply() {
+    if (applyTimer) { clearTimeout(applyTimer); applyTimer = null; }
+    applyAgain = false;
+  }
+
+  function scheduleApply(delay) {
+    if (applyTimer) clearTimeout(applyTimer);
+    applyTimer = setTimeout(() => { applyTimer = null; runApply(); }, delay);
+  }
+
+  async function runApply() {
+    if (applying) { applyAgain = true; return; }
+    applying = true;
+    try {
+      const rgb = hsvToRgb(state.h, state.s, state.v);
+      const data = await api('/api/apply', {
+        method: 'POST',
+        body: {
+          zones: ['all'],
+          style: state.style,
+          r: rgb.r, g: rgb.g, b: rgb.b,
+          brightness: state.brightness,
+          speed: state.speed
+        }
+      });
+      if (Array.isArray(data.zones)) state.zones = data.zones;
+      if (data.device) state.device = data.device;
+      updateFooter();
+    } catch (err) {
+      toast('操作失败 · ' + err.message);
+    } finally {
+      applying = false;
+      if (applyAgain) {
+        applyAgain = false;
+        runApply();
+      }
+    }
+  }
+
+  async function loadState(opts = {}) {
+    cancelPendingApply();
+    try {
+      const data = await api('/api/state');
+      setOnline(true);
+      $('#offline').hidden = true;
+      applyServerState(data);
+      if (opts.toast) toast('已刷新状态');
+    } catch (err) {
+      setOnline(false);
+      $('#offlineTitle').textContent = '未连接到灯控服务';
+      $('#offlineDesc').textContent = '请双击桌面上的「MSI RGB 灯效」快捷方式启动本地服务（会弹出 UAC 确认），然后点击重试。' + (err && err.message ? ' · ' + err.message : '');
+      $('#offline').hidden = false;
+    }
+  }
+
+  async function offCurrent() {
+    if (state.busy) return;
+    cancelPendingApply();
+    setBusy(true);
+    try {
+      const data = await api('/api/off', { method: 'POST', body: { zones: ['all'] } });
+      applyServerState(data);
+      toast('已关闭全部灯光');
+    } catch (err) {
+      toast('操作失败 · ' + err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restoreState() {
+    if (state.busy) return;
+    cancelPendingApply();
+    setBusy(true);
+    try {
+      const data = await api('/api/restore', { method: 'POST' });
+      applyServerState(data);
+      flashDial();
+      toast('已恢复上一次的状态');
+    } catch (err) {
+      toast('恢复失败 · ' + err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function shutdownServer() {
+    if (!window.confirm('关闭本地灯控服务？关闭后此页面将无法再控制灯光。')) return;
+    try { await api('/api/shutdown', { method: 'POST' }); } catch (e) {}
+    setOnline(false);
+    $('#offlineTitle').textContent = '灯控服务已停止';
+    $('#offlineDesc').textContent = '现在可以关闭此窗口。需要再次控制灯光时，双击桌面上的「MSI RGB 灯效」快捷方式即可重新启动。';
+    $('#retryBtn').hidden = true;
+    $('#offline').hidden = false;
+  }
+
+  /* ---------- 初始化 ---------- */
+  function buildTicks() {
+    const g = $('#ticks');
+    const ns = 'http://www.w3.org/2000/svg';
+    for (let i = 0; i < 60; i++) {
+      const major = i % 5 === 0;
+      const a = (i * 6 - 90) * Math.PI / 180;
+      const r1 = major ? 188 : 191;
+      const r2 = 197;
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('x1', (210 + Math.cos(a) * r1).toFixed(2));
+      line.setAttribute('y1', (210 + Math.sin(a) * r1).toFixed(2));
+      line.setAttribute('x2', (210 + Math.cos(a) * r2).toFixed(2));
+      line.setAttribute('y2', (210 + Math.sin(a) * r2).toFixed(2));
+      if (major) line.setAttribute('class', 'major');
+      g.appendChild(line);
+    }
+  }
+
+  function buildPresets() {
+    const wrap = $('#presets');
+    PRESETS.forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset-dot';
+      b.dataset.hex = p.hex;
+      b.title = p.name;
+      b.setAttribute('aria-label', '预设颜色 ' + p.name);
+      b.style.background = p.hex;
+      b.addEventListener('click', () => {
+        const c = parseHex(p.hex);
+        if (c) { setColorFromRgb(c.r, c.g, c.b); scheduleApply(0); }
+      });
+      wrap.appendChild(b);
+    });
+  }
+
+  function bindEvents() {
+    $('#rangeH').addEventListener('input', () => {
+      state.h = Math.min(360, Math.max(0, parseInt($('#rangeH').value, 10) || 0));
+      renderPreview();
+      scheduleApply(160);
+    });
+    $('#rangeS').addEventListener('input', () => {
+      state.s = Math.min(100, Math.max(0, parseInt($('#rangeS').value, 10) || 0));
+      renderPreview();
+      scheduleApply(160);
+    });
+    $('#rangeV').addEventListener('input', () => {
+      state.v = Math.min(100, Math.max(0, parseInt($('#rangeV').value, 10) || 0));
+      renderPreview();
+      scheduleApply(160);
+    });
+
+    $('#colorPicker').addEventListener('input', (e) => {
+      const c = parseHex(e.target.value);
+      if (c) { setColorFromRgb(c.r, c.g, c.b); scheduleApply(120); }
+    });
+
+    $('#hexInput').addEventListener('input', (e) => {
+      const raw = e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6).toUpperCase();
+      if (raw !== e.target.value) e.target.value = raw;
+      if (raw.length === 6) {
+        const c = parseHex(raw);
+        if (c) { setColorFromRgb(c.r, c.g, c.b); scheduleApply(220); }
+      }
+    });
+    $('#hexInput').addEventListener('blur', () => renderPreview());
+    $('#hexInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); $('#hexInput').blur(); }
+    });
+
+    $('#offBtn').addEventListener('click', offCurrent);
+    $('#restoreBtn').addEventListener('click', restoreState);
+    $('#refreshBtn').addEventListener('click', () => loadState({ toast: true }));
+    $('#quitBtn').addEventListener('click', shutdownServer);
+    $('#retryBtn').addEventListener('click', () => { $('#retryBtn').hidden = false; loadState({ toast: false }); });
+  }
+
+  function init() {
+    buildTicks();
+    buildPresets();
+    bindEvents();
+    renderPreview();
+    loadState();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

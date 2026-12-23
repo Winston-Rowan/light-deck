@@ -1,0 +1,7 @@
+# Runtime data, logs and local state backups
+out/
+
+# Local-only directories / files
+decomp/
+*.log
+*.tmp
