@@ -624,7 +624,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
 
 <footer class="footer">
   <div class="actions">
-    <button type="button" class="ghost" id="offBtn"><span class="ghost-led" aria-hidden="true"></span>关闭灯效</button>
+    <button type="button" class="ghost" id="offBtn"><span class="ghost-led" aria-hidden="true"></span><span id="offBtnLabel">关闭灯效</span></button>
     <span class="divider" aria-hidden="true"></span>
     <button type="button" class="ghost" id="restoreBtn">恢复原状</button>
     <span class="divider" aria-hidden="true"></span>
@@ -1034,6 +1034,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     renderSegs();
     renderPreview();
     updateFooter();
+    updatePowerButton();
     document.querySelectorAll('.device-tab').forEach((b) => b.classList.toggle('is-on', b.dataset.dev === dev));
   }
 
@@ -1043,6 +1044,29 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     if (data.kb) state.kb = data.kb;
     if (data.k20) state.k20 = data.k20;
     syncControlsForDevice();
+  }
+
+  function allLightsOff() {
+    const zones = Array.isArray(state.zones) ? state.zones : [];
+    const msiOff = zones.length > 0 && zones.every((z) => String(z.style || '').toLowerCase() === 'off');
+    let kbOff = true;
+    if (state.kb && state.kb.available) {
+      const rgbSum = Number(state.kb.r || 0) + Number(state.kb.g || 0) + Number(state.kb.b || 0);
+      kbOff = (Number(state.kb.effect) === 17 && rgbSum === 0) || Number(state.kb.brightness) === 0;
+    }
+    let k20Off = true;
+    if (state.k20 && state.k20.available) k20Off = Number(state.k20.mode) === 0;
+    return msiOff && kbOff && k20Off;
+  }
+
+  function updatePowerButton() {
+    const label = $('#offBtnLabel');
+    if (!label) return;
+    const off = allLightsOff();
+    label.textContent = off ? '启动灯效' : '关闭灯效';
+    const btn = $('#offBtn');
+    btn.classList.toggle('is-power-on', off);
+    btn.setAttribute('aria-label', off ? '启动灯效' : '关闭灯效');
   }
 
   function updateFooter() {
@@ -1137,6 +1161,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
         if (data.device) state.device = data.device;
       }
       updateFooter();
+      updatePowerButton();
     } catch (err) {
       toast('操作失败 · ' + err.message);
     } finally {
@@ -1168,12 +1193,20 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     if (state.busy) return;
     cancelPendingApply();
     setBusy(true);
+    const turningOn = allLightsOff();
     try {
-      const data = await api('/api/off', { method: 'POST', body: { zones: ['all'] } });
-      applyServerState(data);
-      toast('已关闭全部灯光');
+      if (turningOn) {
+        const data = await api('/api/restore', { method: 'POST' });
+        applyServerState(data);
+        flashDial();
+        toast('已启动灯效');
+      } else {
+        const data = await api('/api/off', { method: 'POST', body: { zones: ['all'] } });
+        applyServerState(data);
+        toast('已关闭全部灯光');
+      }
     } catch (err) {
-      toast('操作失败 · ' + err.message);
+      toast((turningOn ? '启动失败 · ' : '操作失败 · ') + err.message);
     } finally {
       setBusy(false);
     }
