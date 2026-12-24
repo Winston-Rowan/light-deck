@@ -11,7 +11,11 @@ $backupPath = Join-Path $root 'out\state-backup.json'
 $logPath = Join-Path $root 'out\server.log'
 $dllPath = Join-Path $root 'bin\MysticLight_SDK_x64.dll'
 $mchoseBridge = Join-Path $root 'mchose\mchose_bridge.py'
-$pyPath = if ($env:MCHOSE_PYTHON) { $env:MCHOSE_PYTHON } else { 'D:\Python_venv\mchose\Scripts\python.exe' }
+$pyPath = $null
+foreach ($cand in @($env:MCHOSE_PYTHON, (Join-Path $root 'runtime\python\python.exe'), 'D:\Python_venv\mchose\Scripts\python.exe')) {
+    if ($cand -and (Test-Path -LiteralPath $cand)) { $pyPath = $cand; break }
+}
+if (-not $pyPath) { $pyPath = Join-Path $root 'runtime\python\python.exe' }
 $script:mchoseReady = (Test-Path -LiteralPath $pyPath) -and (Test-Path -LiteralPath $mchoseBridge)
 $autoOffTaskName = 'MSI RGB Off 2200'
 $startupDir = [Environment]::GetFolderPath('Startup')
@@ -457,6 +461,25 @@ try {
                 $res.ContentLength64 = $bytes.Length
                 $res.OutputStream.Write($bytes, 0, $bytes.Length)
                 $res.Close()
+            }
+            elseif ($method -eq 'GET' -and ($path -eq '/favicon.ico' -or $path -eq '/logo.svg' -or $path -eq '/logo.png')) {
+                $fileMap = @{
+                    '/favicon.ico' = @((Join-Path $root 'assets\logo.ico'), 'image/x-icon')
+                    '/logo.svg' = @((Join-Path $root 'assets\logo.svg'), 'image/svg+xml')
+                    '/logo.png' = @((Join-Path $root 'assets\logo.png'), 'image/png')
+                }
+                $entry = $fileMap[$path]
+                if ($entry -and (Test-Path -LiteralPath $entry[0])) {
+                    $bytes = [System.IO.File]::ReadAllBytes($entry[0])
+                    $res.StatusCode = 200
+                    $res.ContentType = $entry[1]
+                    $res.Headers['Cache-Control'] = 'no-cache'
+                    $res.ContentLength64 = $bytes.Length
+                    $res.OutputStream.Write($bytes, 0, $bytes.Length)
+                    $res.Close()
+                } else {
+                    Send-Json $res ([ordered]@{ ok = $false; error = 'Not found' }) 404
+                }
             }
             elseif ($method -eq 'GET' -and $path -eq '/api/ping') {
                 Send-Json $res ([ordered]@{ ok = $true; app = 'msi-rgb' })

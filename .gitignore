@@ -9,3 +9,8 @@ decomp/
 # Python
 __pycache__/
 *.pyc
+
+# Build artifacts (installer runtime & output)
+runtime/
+dist/
+installer/Output/

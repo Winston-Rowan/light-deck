@@ -1,4 +1,6 @@
-# MSI RGB Controller · Mystic Light & MCHOSE
+<p align="center"><img src="assets/logo.png" width="112" alt="Light Deck"></p>
+
+# Light Deck · MSI Mystic Light & MCHOSE
 
 用 Windows PowerShell + 本地网页统一控制 **微星主板 Mystic Light**、**迈从 Mix 87-III 键盘** 与 **迈从 K20 音箱** 灯效的小工具。主板走微星官方 **Mystic Light SDK**（MLAPI 接口），键盘与音箱走逆向得到的 **MCHOSE HID 协议**，全部汇聚在同一个本地网页控制台。
 
@@ -33,9 +35,9 @@
 | 依赖软件 | 已安装并运行 **MSI Center**，且装有 **Mystic Light** 组件 |
 | 权限 | 必须管理员权限（服务会自行请求提权 / UAC） |
 | SDK | `bin\MysticLight_SDK_x64.dll`（x64，微星原厂签名；本仓库自带） |
-| 外设控制（可选） | Python 3.12 + `hidapi`，解释器默认路径 `D:\Python_venv\mchose\Scripts\python.exe`（可用环境变量 `MCHOSE_PYTHON` 覆盖；缺失时仅外设控制不可用，主板控制不受影响） |
+| 外设控制（可选） | 安装包已内置 `runtime\python`（Python 3.12 + `hidapi`）；源码运行时依次查找 `MCHOSE_PYTHON` 环境变量、`runtime\python\python.exe`、`D:\Python_venv\mchose\Scripts\python.exe`（缺失时仅外设控制不可用，主板控制不受影响） |
 
-> 外设控制依赖 Python 环境：`D:\Python_venv\mchose`，需安装 `hidapi`（`python -m pip install hidapi`）。
+> 安装包自带 Python 运行时，无需单独装 Python 即可控制迈从键盘 / 音箱。源码方式运行时可自备 Python 3.12 + `hidapi`（`python -m pip install hidapi`）并设置 `MCHOSE_PYTHON`。
 
 已在 MSI B650M BOMBER WIFI (MS-7E30) / MSI Center 2.0.77.0 / Mystic Light 3.0.36.4 上验证，识别到 3 个灯区：`JRGB1`、`JARGB_V2_1`、`JARGB_V2_2`。
 
@@ -44,6 +46,12 @@
 - 服务通过 `MysticLight_SDK_x64.dll` 的 MLAPI 接口读写灯区；`LEDKeeper2.exe` 以管理员运行，旧版 SDK 通过窗口消息与之通信，因此**调用进程必须是管理员**。
 - 非管理员调用时 `MLAPI_Initialize()` 返回 0，但 `MLAPI_GetDeviceInfo()` 会卡约 5 秒后返回 `-2`（超时）；管理员下约 27 ms 返回 0。
 - 本地服务只监听 `127.0.0.1:52700`（HTTP），同时提供网页静态文件与 JSON API。
+
+## 安装
+
+从 [GitHub Releases](https://github.com/Winston-Rowan/light-deck/releases) 下载 `LightDeck-Setup-*.exe` 运行安装（安装到 `%LOCALAPPDATA%\Programs\Light Deck`，创建桌面与开始菜单快捷方式，并自带 Python 运行时）。
+
+也可以直接使用本仓库源码：克隆后运行 `scripts\create-desktop-shortcut.ps1` 创建桌面快捷方式，然后双击即可。
 
 ## 快速开始
 

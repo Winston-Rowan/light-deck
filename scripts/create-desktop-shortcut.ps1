@@ -9,13 +9,15 @@ $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
 $vbs = Join-Path $root 'scripts\open-controller.vbs'
 $argLine = '//nologo "' + $vbs + '"'
+$icon = Join-Path $root 'assets\logo.ico'
+if (-not (Test-Path -LiteralPath $icon)) { $icon = "$ps" }
 
 $ws = New-Object -ComObject WScript.Shell
 $sc = $ws.CreateShortcut($lnkPath)
 $sc.TargetPath = $wscript
 $sc.Arguments = $argLine
 $sc.WorkingDirectory = $root
-$sc.IconLocation = "$ps,0"
+if (Test-Path -LiteralPath $icon) { $sc.IconLocation = $icon } else { $sc.IconLocation = "$ps,0" }
 $sc.Description = 'MSI Mystic Light RGB web controller'
 $sc.WindowStyle = 1
 $sc.Save()

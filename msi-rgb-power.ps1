@@ -13,7 +13,11 @@ $serverScript = Join-Path $root 'msi-rgb-server.ps1'
 $powerBackup = Join-Path $root 'out\power-backup.json'
 $logPath = Join-Path $root 'out\power.log'
 $mchoseBridge = Join-Path $root 'mchose\mchose_bridge.py'
-$pyPath = if ($env:MCHOSE_PYTHON) { $env:MCHOSE_PYTHON } else { 'D:\Python_venv\mchose\Scripts\python.exe' }
+$pyPath = $null
+foreach ($cand in @($env:MCHOSE_PYTHON, (Join-Path $root 'runtime\python\python.exe'), 'D:\Python_venv\mchose\Scripts\python.exe')) {
+    if ($cand -and (Test-Path -LiteralPath $cand)) { $pyPath = $cand; break }
+}
+if (-not $pyPath) { $pyPath = Join-Path $root 'runtime\python\python.exe' }
 
 function Invoke-MchoseBridge([string]$act) {
     try {
