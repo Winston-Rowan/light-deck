@@ -12,6 +12,16 @@ $base = 'http://127.0.0.1:52700'
 $serverScript = Join-Path $root 'msi-rgb-server.ps1'
 $powerBackup = Join-Path $root 'out\power-backup.json'
 $logPath = Join-Path $root 'out\power.log'
+$mchoseBridge = Join-Path $root 'mchose\mchose_bridge.py'
+$pyPath = if ($env:MCHOSE_PYTHON) { $env:MCHOSE_PYTHON } else { 'D:\Python_venv\mchose\Scripts\python.exe' }
+
+function Invoke-MchoseBridge([string]$act) {
+    try {
+        if ((Test-Path -LiteralPath $pyPath) -and (Test-Path -LiteralPath $mchoseBridge)) {
+            & $pyPath $mchoseBridge $act 2>$null | Out-Null
+        }
+    } catch { }
+}
 
 function Write-Log([string]$m) {
     try {
@@ -58,15 +68,25 @@ function Turn-Off {
     $state = Get-State
     $zones = @($state.zones)
     $lit = @($zones | Where-Object { $_.style -ne 'Off' })
-    if ($lit.Count -eq 0) {
+    $mOff = $true
+    if ($state.kb -and $state.kb.available) {
+        $kbOff = ([int]$state.kb.effect -eq 17) -and ((([int]$state.kb.r) + ([int]$state.kb.g) + ([int]$state.kb.b)) -eq 0)
+        if (-not $kbOff) { $mOff = $false }
+    }
+    if ($state.k20 -and $state.k20.available) {
+        if ([int]$state.k20.mode -ne 0) { $mOff = $false }
+    }
+    if ($lit.Count -eq 0 -and $mOff) {
         Write-Output 'Lights are already off.'
         Write-Log 'off: already off'
         return
     }
-    $save = @($zones | Select-Object name, style, r, g, b, brightness, speed)
-    $dir = Split-Path -Parent $powerBackup
-    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    $save | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $powerBackup -Encoding UTF8
+    if ($lit.Count -gt 0) {
+        $save = @($zones | Select-Object name, style, r, g, b, brightness, speed)
+        $dir = Split-Path -Parent $powerBackup
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $save | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $powerBackup -Encoding UTF8
+    }
     Invoke-Api '/api/off' ([ordered]@{ zones = @('all') }) | Out-Null
     Write-Output 'All lights off.'
     Write-Log 'off: lights turned off, previous state saved'
@@ -101,6 +121,7 @@ function Turn-On {
         Write-Output 'All lights on (default warm white).'
         Write-Log 'on: no saved state, default warm white'
     }
+    Invoke-MchoseBridge 'on'
 }
 
 function Show-Status {
@@ -109,6 +130,14 @@ function Show-Status {
     foreach ($z in @($state.zones)) {
         $hex = ('{0:X2}{1:X2}{2:X2}' -f [int]$z.r, [int]$z.g, [int]$z.b)
         Write-Output ("  {0}: style={1} color=#{2} bright={3}/{4} speed={5}/{6}" -f $z.name, $z.style, $hex, $z.brightness, $z.maxBrightness, $z.speed, $z.maxSpeed)
+    }
+    if ($state.kb -and $state.kb.available) {
+        $hex = ('{0:X2}{1:X2}{2:X2}' -f [int]$state.kb.r, [int]$state.kb.g, [int]$state.kb.b)
+        Write-Output ("  MIX 87-III: effect={0} color=#{1} bright={2} speed={3}" -f $state.kb.effect, $hex, $state.kb.brightness, $state.kb.speed)
+    }
+    if ($state.k20 -and $state.k20.available) {
+        $hex = ('{0:X2}{1:X2}{2:X2}' -f [int]$state.k20.r, [int]$state.k20.g, [int]$state.k20.b)
+        Write-Output ("  MCHOSE K20: mode={0} color=#{1}" -f $state.k20.mode, $hex)
     }
 }
 

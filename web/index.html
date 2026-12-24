@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="MSI Mystic Light 灯效控制台 · 灯效、HSV 光色、亮度与速度">
-<title>灯效 · MYSTIC LIGHT</title>
+<title>灯效 · MYSTIC LIGHT · MCHOSE</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23e8d5ae' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='16' r='4.2' fill='%23e8d5ae'/%3E%3Ccircle cx='16' cy='6' r='1.6' fill='%23f6ead2'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -202,6 +202,17 @@ input[type=text]{user-select:text;-webkit-user-select:text}
   background:linear-gradient(90deg, transparent, rgba(246,234,210,.4), transparent);
   pointer-events:none;
 }
+.device-tabs{display:flex; gap:6px; margin-bottom:12px}
+.device-tab{
+  flex:1 1 0; min-width:0; padding:8px 6px 7px; border:1px solid var(--gold-line); border-radius:10px;
+  background:rgba(255,255,255,.02); color:var(--gold-dim); font-size:12px; letter-spacing:.12em;
+  display:flex; flex-direction:column; align-items:center; gap:2px;
+  transition:color .25s var(--ease), border-color .25s var(--ease), background .25s var(--ease);
+}
+.device-tab em{font-style:normal; font-size:8.5px; letter-spacing:.18em; opacity:.72}
+.device-tab:hover{color:var(--gold); border-color:rgba(232,213,174,.4); background:rgba(232,213,174,.06)}
+.device-tab.is-on{color:#17120c; background:linear-gradient(180deg, var(--gold-hi), var(--gold)); border-color:transparent}
+.device-tab.is-on em{opacity:.62}
 .panel-head{display:flex; align-items:center; justify-content:space-between; gap:12px}
 .panel-title{
   font-family:var(--serif-sc); font-weight:500;
@@ -513,7 +524,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
 <div class="atmos grain" aria-hidden="true"></div>
 
 <header class="topbar">
-  <div class="wordmark"><span>灯效</span><em>MYSTIC LIGHT</em></div>
+  <div class="wordmark"><span>灯效</span><em>MYSTIC LIGHT · MCHOSE</em></div>
   <div class="status-chip is-offline" id="connChip">
     <span class="dot"></span><span id="connText">正在连接</span>
   </div>
@@ -546,12 +557,17 @@ input[type=text]{user-select:text;-webkit-user-select:text}
   </section>
 
   <section class="panel" id="panel" aria-label="灯效设置">
+    <div class="device-tabs" id="deviceTabs" role="tablist" aria-label="选择设备">
+      <button type="button" class="device-tab is-on" data-dev="mb" role="tab"><span>主板</span><em>MSI</em></button>
+      <button type="button" class="device-tab" data-dev="kb" role="tab"><span>键盘</span><em>MIX 87</em></button>
+      <button type="button" class="device-tab" data-dev="k20" role="tab"><span>音箱</span><em>K20</em></button>
+    </div>
     <div class="panel-head">
       <div>
         <div class="panel-title">调色台</div>
         <div class="panel-sub">CONTROL DECK</div>
       </div>
-      <div class="panel-tag">全部灯光</div>
+      <div class="panel-tag" id="panelTag">全部灯光</div>
     </div>
 
     <div class="section">
@@ -681,10 +697,16 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     { hex: '#A78BFA', name: '堇紫' },
     { hex: '#FFF4E0', name: '暖白' }
   ];
+  const KB_EFFECT_IDS = Array.from({ length: 22 }, (_, i) => i + 1);
+  const KB_LABEL_OVERRIDES = { 3: '常亮' };
+  const K20_MODES = [0, 1, 2, 3, 4, 5, 6, 7];
 
   const state = {
+    activeDevice: readStore('lighting.activeDevice') || 'mb',
     device: 'MSI_MB',
     zones: [],
+    kb: { available: false },
+    k20: { available: false },
     style: 'NoAnimation',
     h: 0, s: 100, v: 100,
     brightness: 5, maxBrightness: 5,
@@ -748,7 +770,30 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     return { h: Math.round(h), s: Math.round(s), v: Math.round(v) };
   }
 
-  const styleLabel = (s) => STYLE_LABELS[s] || s;
+  const styleLabel = (s) => {
+    if (typeof s === 'string' && s.startsWith('KB:')) {
+      const id = parseInt(s.slice(3), 10);
+      return KB_LABEL_OVERRIDES[id] || ('灯效 ' + id);
+    }
+    if (typeof s === 'string' && s.startsWith('K20:')) {
+      const m = parseInt(s.slice(4), 10);
+      return m === 0 ? '关闭' : ('模式 ' + m);
+    }
+    return STYLE_LABELS[s] || s;
+  };
+
+  function styleIsOff(style, rgb) {
+    if (style === 'Off' || style === 'K20:0') return true;
+    if (style === 'KB:17' && rgb && (rgb.r + rgb.g + rgb.b) === 0) return true;
+    return false;
+  }
+
+  function setDeviceColor(r, g, b) {
+    const hsv = rgbToHsv(clampByte(r), clampByte(g), clampByte(b));
+    if (hsv.s > 0 && hsv.v > 0) state.h = hsv.h;
+    state.s = hsv.s;
+    state.v = hsv.v;
+  }
 
   async function api(path, opts = {}) {
     const init = Object.assign({ cache: 'no-store', headers: {} }, opts);
@@ -771,7 +816,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     const style = state.style;
     document.documentElement.style.setProperty('--c', `${r},${g},${b}`);
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    const off = style === 'Off';
+    const off = styleIsOff(style, { r, g, b });
     const ring = off ? 'rgba(232,213,174,.35)' : (lum < 26 ? '#e8d5ae' : `rgb(${r},${g},${b})`);
     const wrap = $('#dialWrap');
     wrap.style.setProperty('--ringcol', ring);
@@ -804,9 +849,10 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     const hex = hexOf(rgb.r, rgb.g, rgb.b);
     $('#dialHex').textContent = '#' + hex;
     $('#dialRgb').textContent = `HSV · H ${state.h}° · S ${state.s}% · V ${state.v}%`;
-    $('#dialStyle').textContent = `${styleLabel(state.style)} · ${state.style}`;
+    const isMb = state.activeDevice === 'mb';
+    $('#dialStyle').textContent = isMb ? `${styleLabel(state.style)} · ${state.style}` : styleLabel(state.style);
     $('#colorMeta').textContent = `${state.h}° · ${state.s}% · ${state.v}%`;
-    $('#styleMeta').textContent = state.style;
+    $('#styleMeta').textContent = isMb ? state.style : styleLabel(state.style);
 
     const cssRgb = `rgb(${rgb.r},${rgb.g},${rgb.b})`;
     $('#swatchCore').style.background = cssRgb;
@@ -838,6 +884,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     const ordered = [...styles].sort((a, b) => {
       const ia = STYLE_ORDER.indexOf(a);
       const ib = STYLE_ORDER.indexOf(b);
+      if (ia < 0 && ib < 0) return 0;
       const wa = ia < 0 ? 999 : ia;
       const wb = ib < 0 ? 999 : ib;
       return wa - wb || a.localeCompare(b);
@@ -865,13 +912,13 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     });
   }
 
-  function buildSegs(container, max, current, onPick) {
+  function buildSegs(container, max, current, onPick, fmt) {
     container.innerHTML = '';
     for (let i = 1; i <= max; i++) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'seg' + (i === current ? ' is-on' : '');
-      b.textContent = String(i);
+      b.textContent = fmt ? fmt(i) : String(i);
       b.setAttribute('aria-pressed', i === current ? 'true' : 'false');
       b.addEventListener('click', () => {
         onPick(i);
@@ -883,9 +930,11 @@ input[type=text]{user-select:text;-webkit-user-select:text}
   }
 
   function renderSegs() {
-    buildSegs($('#brightSegs'), state.maxBrightness, state.brightness, (v) => { state.brightness = v; });
+    const kb = state.activeDevice === 'kb';
+    const bfmt = kb ? (i) => String(i * 20) : null;
+    buildSegs($('#brightSegs'), state.maxBrightness, state.brightness, (v) => { state.brightness = v; }, bfmt);
     buildSegs($('#speedSegs'), state.maxSpeed, state.speed, (v) => { state.speed = v; });
-    $('#brightVal').textContent = `${state.brightness} / ${state.maxBrightness}`;
+    $('#brightVal').textContent = kb ? `${state.brightness * 20} / 100` : `${state.brightness} / ${state.maxBrightness}`;
     $('#speedVal').textContent = `${state.speed} / ${state.maxSpeed}`;
   }
 
@@ -905,22 +954,84 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     renderPreview();
   }
 
+  function syncControlsForDevice() {
+    const dev = state.activeDevice;
+    const fx = document.querySelector('.fx');
+    const panelTag = $('#panelTag');
+    if (dev === 'kb') {
+      const kb = state.kb || {};
+      if (kb.available) {
+        state.style = 'KB:' + (Number(kb.effect) || 3);
+        setDeviceColor(kb.r, kb.g, kb.b);
+        state.maxBrightness = 5;
+        state.brightness = Math.min(5, Math.max(1, Math.round((Number(kb.brightness) || 100) / 20)));
+        state.maxSpeed = 3;
+        state.speed = Math.min(3, Math.max(1, Number(kb.speed) || 2));
+      } else {
+        state.style = 'KB:3';
+        state.maxBrightness = 5; state.brightness = 5;
+        state.maxSpeed = 3; state.speed = 2;
+      }
+      if (fx) fx.style.display = '';
+      renderStyles(KB_EFFECT_IDS.map((i) => 'KB:' + i));
+      panelTag.textContent = '键盘 · MIX 87-III';
+      $('#dialZone').textContent = '键盘 · MIX 87-III';
+    } else if (dev === 'k20') {
+      const k20 = state.k20 || {};
+      if (k20.available) {
+        state.style = 'K20:' + (Number(k20.mode) || 0);
+        setDeviceColor(k20.r, k20.g, k20.b);
+      } else {
+        state.style = 'K20:0';
+      }
+      if (fx) fx.style.display = 'none';
+      renderStyles(K20_MODES.map((m) => 'K20:' + m));
+      panelTag.textContent = '音箱 · K20';
+      $('#dialZone').textContent = '音箱 · K20';
+    } else {
+      if (state.zones.length > 0) {
+        const zone = state.zones[0];
+        state.style = zone.style || 'NoAnimation';
+        setDeviceColor(zone.r, zone.g, zone.b);
+        state.maxBrightness = Math.max(1, Number(zone.maxBrightness) || 5);
+        state.maxSpeed = Math.max(1, Number(zone.maxSpeed) || 3);
+        state.brightness = Math.min(state.maxBrightness, Math.max(1, Number(zone.brightness) || 1));
+        state.speed = Math.min(state.maxSpeed, Math.max(1, Number(zone.speed) || 1));
+        renderStyles(Array.isArray(zone.styles) ? zone.styles : [state.style]);
+      } else {
+        state.style = 'NoAnimation';
+        renderStyles(['NoAnimation']);
+      }
+      if (fx) fx.style.display = '';
+      panelTag.textContent = '全部灯光';
+      $('#dialZone').textContent = '全部灯光 · ALL LIGHTS';
+    }
+    renderSegs();
+    renderPreview();
+    updateFooter();
+    document.querySelectorAll('.device-tab').forEach((b) => b.classList.toggle('is-on', b.dataset.dev === dev));
+  }
+
   function applyServerState(data) {
     if (Array.isArray(data.zones)) state.zones = data.zones;
     if (data.device) state.device = data.device;
-    if (state.zones.length > 0) syncControlsFromZone(state.zones[0]);
-    updateFooter();
+    if (data.kb) state.kb = data.kb;
+    if (data.k20) state.k20 = data.k20;
+    syncControlsForDevice();
   }
 
   function updateFooter() {
-    $('#footerNote').textContent = `${state.device} · MYSTIC LIGHT SDK`;
+    const dev = state.activeDevice;
+    if (dev === 'kb') $('#footerNote').textContent = 'MIX 87-III · MCHOSE HID';
+    else if (dev === 'k20') $('#footerNote').textContent = 'MCHOSE K20 · MCHOSE HID';
+    else $('#footerNote').textContent = `${state.device} · MYSTIC LIGHT SDK`;
   }
 
   function setOnline(online) {
     state.online = online;
     const chip = $('#connChip');
     chip.classList.toggle('is-offline', !online);
-    $('#connText').textContent = online ? 'MSI CENTER 已就绪' : '服务离线';
+    $('#connText').textContent = online ? '灯控服务已就绪' : '服务离线';
   }
 
   let toastTimer = null;
@@ -965,18 +1076,41 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     applying = true;
     try {
       const rgb = hsvToRgb(state.h, state.s, state.v);
-      const data = await api('/api/apply', {
-        method: 'POST',
-        body: {
-          zones: ['all'],
-          style: state.style,
-          r: rgb.r, g: rgb.g, b: rgb.b,
-          brightness: state.brightness,
-          speed: state.speed
-        }
-      });
-      if (Array.isArray(data.zones)) state.zones = data.zones;
-      if (data.device) state.device = data.device;
+      const dev = state.activeDevice;
+      let data;
+      if (dev === 'kb') {
+        const effect = parseInt(String(state.style).split(':')[1], 10) || 3;
+        data = await api('/api/mchose/kb', {
+          method: 'POST',
+          body: {
+            effect,
+            r: rgb.r, g: rgb.g, b: rgb.b,
+            brightness: state.brightness * 20,
+            speed: state.speed
+          }
+        });
+        if (data.kb) state.kb = data.kb;
+      } else if (dev === 'k20') {
+        const mode = parseInt(String(state.style).split(':')[1], 10) || 0;
+        data = await api('/api/mchose/k20', {
+          method: 'POST',
+          body: { mode, r: rgb.r, g: rgb.g, b: rgb.b }
+        });
+        if (data.k20) state.k20 = data.k20;
+      } else {
+        data = await api('/api/apply', {
+          method: 'POST',
+          body: {
+            zones: ['all'],
+            style: state.style,
+            r: rgb.r, g: rgb.g, b: rgb.b,
+            brightness: state.brightness,
+            speed: state.speed
+          }
+        });
+        if (Array.isArray(data.zones)) state.zones = data.zones;
+        if (data.device) state.device = data.device;
+      }
       updateFooter();
     } catch (err) {
       toast('操作失败 · ' + err.message);
@@ -1084,6 +1218,18 @@ input[type=text]{user-select:text;-webkit-user-select:text}
   }
 
   function bindEvents() {
+    document.querySelectorAll('.device-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (state.busy) return;
+        const dev = btn.dataset.dev;
+        if (!dev || dev === state.activeDevice) return;
+        state.activeDevice = dev;
+        writeStore('lighting.activeDevice', dev);
+        cancelPendingApply();
+        syncControlsForDevice();
+      });
+    });
+
     $('#rangeH').addEventListener('input', () => {
       state.h = Math.min(360, Math.max(0, parseInt($('#rangeH').value, 10) || 0));
       renderPreview();
@@ -1126,6 +1272,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
   }
 
   function init() {
+    if (!['mb', 'kb', 'k20'].includes(state.activeDevice)) state.activeDevice = 'mb';
     buildTicks();
     buildPresets();
     bindEvents();

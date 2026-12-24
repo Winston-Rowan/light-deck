@@ -10,6 +10,9 @@ $webIndex = Join-Path $root 'web\index.html'
 $backupPath = Join-Path $root 'out\state-backup.json'
 $logPath = Join-Path $root 'out\server.log'
 $dllPath = Join-Path $root 'bin\MysticLight_SDK_x64.dll'
+$mchoseBridge = Join-Path $root 'mchose\mchose_bridge.py'
+$pyPath = if ($env:MCHOSE_PYTHON) { $env:MCHOSE_PYTHON } else { 'D:\Python_venv\mchose\Scripts\python.exe' }
+$script:mchoseReady = (Test-Path -LiteralPath $pyPath) -and (Test-Path -LiteralPath $mchoseBridge)
 
 function Write-Log([string]$msg) {
     try {
@@ -17,6 +20,34 @@ function Write-Log([string]$msg) {
         if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
         Add-Content -LiteralPath $logPath -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $msg) -Encoding UTF8
     } catch { }
+}
+
+function Invoke-Mchose([string[]]$BridgeArgs) {
+    if (-not $script:mchoseReady) { throw 'MCHOSE runtime not available.' }
+    $out = & $pyPath $mchoseBridge @BridgeArgs 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $out) { throw ('MCHOSE bridge failed: ' + (($out -join ' ') -replace '\s+', ' ')) }
+    $obj = (($out -join "`n").Trim()) | ConvertFrom-Json
+    if ($obj.ok -eq $false) { throw ([string]$obj.error) }
+    return $obj
+}
+
+function Get-MchoseState {
+    if (-not $script:mchoseReady) {
+        return [ordered]@{
+            kb = [ordered]@{ available = $false; error = 'missing python/hidapi runtime' }
+            k20 = [ordered]@{ available = $false; error = 'missing python/hidapi runtime' }
+        }
+    }
+    try {
+        $m = Invoke-Mchose @('state')
+        return [ordered]@{ kb = $m.kb; k20 = $m.k20 }
+    } catch {
+        $err = $_.Exception.Message
+        return [ordered]@{
+            kb = [ordered]@{ available = $false; error = $err }
+            k20 = [ordered]@{ available = $false; error = $err }
+        }
+    }
 }
 
 function Open-Browser([string]$target) {
@@ -233,6 +264,7 @@ function Apply-One($led, [string]$style, [uint32]$r, [uint32]$g, [uint32]$b, [ui
 }
 
 function Get-StatePayload {
+    param([switch]$IncludeMchose)
     $leds = @(Get-LedList)
     $device = if ($leds.Count -gt 0) { $leds[0].Device } else { 'MSI_MB' }
     $zones = @()
@@ -244,7 +276,13 @@ function Get-StatePayload {
             speed = $s.Speed; maxSpeed = $s.MaxSpeed
         }
     }
-    return [ordered]@{ ok = $true; device = $device; zones = $zones }
+    $payload = [ordered]@{ ok = $true; device = $device; zones = $zones }
+    if ($IncludeMchose) {
+        $m = Get-MchoseState
+        $payload['kb'] = $m.kb
+        $payload['k20'] = $m.k20
+    }
+    return $payload
 }
 
 function Resolve-TargetLeds($zonesInput) {
@@ -328,7 +366,7 @@ try {
                 Send-Json $res ([ordered]@{ ok = $true; app = 'msi-rgb' })
             }
             elseif ($method -eq 'GET' -and $path -eq '/api/state') {
-                Send-Json $res (Get-StatePayload)
+                Send-Json $res (Get-StatePayload -IncludeMchose)
             }
             elseif ($method -eq 'POST' -and $path -eq '/api/apply') {
                 $data = (Read-Body $req) | ConvertFrom-Json
@@ -350,7 +388,8 @@ try {
                 $targets = @(Resolve-TargetLeds @($data.zones))
                 if (-not $script:backupTaken) { Save-Backup; $script:backupTaken = $true }
                 foreach ($led in $targets) { Set-StyleChecked $led.Device ([uint32]$led.Index) 'Off' $led.Styles }
-                $payload = Get-StatePayload
+                try { if ($script:mchoseReady) { [void](Invoke-Mchose @('off')) } } catch { Write-Log ("MCHOSE off failed: " + $_.Exception.Message) }
+                $payload = Get-StatePayload -IncludeMchose
                 $payload['message'] = 'Off'
                 Send-Json $res $payload
             }
@@ -365,10 +404,31 @@ try {
                         Apply-One $match ([string]$s.Style) ([uint32]$s.R) ([uint32]$s.G) ([uint32]$s.B) ([uint32]$s.Brightness) ([uint32]$s.Speed)
                     }
                 }
+                try { if ($script:mchoseReady) { [void](Invoke-Mchose @('on')) } } catch { Write-Log ("MCHOSE on failed: " + $_.Exception.Message) }
                 $script:backupTaken = $false
-                $payload = Get-StatePayload
+                $payload = Get-StatePayload -IncludeMchose
                 $payload['message'] = 'Restored'
                 Send-Json $res $payload
+            }
+            elseif ($method -eq 'POST' -and $path -eq '/api/mchose/kb') {
+                $data = (Read-Body $req) | ConvertFrom-Json
+                $effect = if ($null -ne $data.effect) { [int]$data.effect } else { 3 }
+                $r = if ($null -ne $data.r) { [int]$data.r } else { 0 }
+                $g = if ($null -ne $data.g) { [int]$data.g } else { 0 }
+                $b = if ($null -ne $data.b) { [int]$data.b } else { 0 }
+                $bright = if ($null -ne $data.brightness) { [int]$data.brightness } else { 100 }
+                $speed = if ($null -ne $data.speed) { [int]$data.speed } else { 2 }
+                $resKb = Invoke-Mchose @('kb-set', [string]$effect, [string]$r, [string]$g, [string]$b, [string]$bright, [string]$speed)
+                Send-Json $res ([ordered]@{ ok = $true; message = 'Applied'; kb = $resKb.kb })
+            }
+            elseif ($method -eq 'POST' -and $path -eq '/api/mchose/k20') {
+                $data = (Read-Body $req) | ConvertFrom-Json
+                $mode = if ($null -ne $data.mode) { [int]$data.mode } else { 4 }
+                $r = if ($null -ne $data.r) { [int]$data.r } else { 0 }
+                $g = if ($null -ne $data.g) { [int]$data.g } else { 0 }
+                $b = if ($null -ne $data.b) { [int]$data.b } else { 0 }
+                $resK20 = Invoke-Mchose @('k20-set', [string]$mode, [string]$r, [string]$g, [string]$b)
+                Send-Json $res ([ordered]@{ ok = $true; message = 'Applied'; k20 = $resK20.k20 })
             }
             elseif ($method -eq 'POST' -and $path -eq '/api/shutdown') {
                 Send-Json $res ([ordered]@{ ok = $true })

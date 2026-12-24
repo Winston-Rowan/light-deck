@@ -1,15 +1,25 @@
-# MSI RGB Controller
+# MSI RGB Controller · Mystic Light & MCHOSE
 
-用 Windows PowerShell + 本地网页控制微星主板 Mystic Light 灯效的小工具。它通过微星官方 **Mystic Light SDK**（MLAPI 接口）直接读写主板 RGB 灯区，不依赖 MSI Center 的界面操作。
+用 Windows PowerShell + 本地网页统一控制 **微星主板 Mystic Light**、**迈从 Mix 87-III 键盘** 与 **迈从 K20 音箱** 灯效的小工具。主板走微星官方 **Mystic Light SDK**（MLAPI 接口），键盘与音箱走逆向得到的 **MCHOSE HID 协议**，全部汇聚在同一个本地网页控制台。
 
 ![Web 控制台](docs/screenshot.png)
+
+## 支持设备
+
+| 设备 | 识别 | 控制方式 |
+|---|---|---|
+| MSI 主板（如 B650M BOMBER WIFI） | `MSI_MB` | 微星官方 Mystic Light SDK（MLAPI） |
+| MCHOSE Mix 87-III 键盘 | USB `3837:300D` | HID 协议（`mchose/mchose_kb.py`） |
+| MCHOSE K20 音箱 | USB `3837:60C4` | HID 协议（`mchose/mchose_k20.py`） |
 
 ## 功能
 
 - **本地网页控制台**：`http://127.0.0.1:52700/`，以 Edge 应用窗口打开；黑金风格单页，无外部 JS 依赖
-- **统一控制全部灯区**：每次操作固定下发到所有灯区，修改防抖后即时生效（无 Apply 按钮）
-- **26 种灯效风格**（中文标签）、**HSV 调色**（H 0–360°、S 0–100%、V 0–100%）、预设色块、系统取色器、Hex 输入、亮度 1–5、速度 1–3
-- **一键开关灯**：`msi-rgb-power.ps1 on|off|toggle|status`，自动保存/恢复关灯前的灯效
+- **设备切换**：控制台顶部「主板 / 键盘 / 音箱」三个页签，切换后调色台、灯效、预览表盘都跟随当前设备
+- **主板**：26 种灯效风格、HSV 调色、亮度 1–5、速度 1–3，统一控制全部灯区
+- **键盘 Mix 87-III**：22 种灯效（含常亮）、HSV 调色、亮度 20–100、速度 1–3
+- **音箱 K20**：模式 0–7（0 = 关闭）+ HSV 调色
+- **一键开关灯**：`msi-rgb-power.ps1 on|off|toggle|status`，同时控制主板 + 键盘 + 音箱，自动保存/恢复关灯前的灯效
 - **可搭配计划任务**：每天 22:00 自动关灯、开机登录后自动恢复
 - **全静默启动**：快捷方式与计划任务经 `wscript.exe` 隐藏运行，不弹终端窗口
 - **命令行工具** `msi-rgb.ps1` 与早期 WinForms 界面 `msi-rgb-gui.ps1` 保留备用
@@ -22,6 +32,9 @@
 | 依赖软件 | 已安装并运行 **MSI Center**，且装有 **Mystic Light** 组件 |
 | 权限 | 必须管理员权限（服务会自行请求提权 / UAC） |
 | SDK | `bin\MysticLight_SDK_x64.dll`（x64，微星原厂签名；本仓库自带） |
+| 外设控制（可选） | Python 3.12 + `hidapi`，解释器默认路径 `D:\Python_venv\mchose\Scripts\python.exe`（可用环境变量 `MCHOSE_PYTHON` 覆盖；缺失时仅外设控制不可用，主板控制不受影响） |
+
+> 外设控制依赖 Python 环境：`D:\Python_venv\mchose`，需安装 `hidapi`（`python -m pip install hidapi`）。
 
 已在 MSI B650M BOMBER WIFI (MS-7E30) / MSI Center 2.0.77.0 / Mystic Light 3.0.36.4 上验证，识别到 3 个灯区：`JRGB1`、`JARGB_V2_1`、`JARGB_V2_2`。
 
@@ -128,15 +141,20 @@ powershell -ExecutionPolicy Bypass -File $tool restore
 | `POST /api/restore` | 从 `out\state-backup.json` 恢复 |
 | `POST /api/shutdown` | 关闭本地服务 |
 | `GET /api/ping` | 健康检查 |
+| `POST /api/mchose/kb` | `{effect, r, g, b, brightness, speed}` — 控制 Mix 87-III 键盘 |
+| `POST /api/mchose/k20` | `{mode, r, g, b}` — 控制 K20 音箱 |
 
-HSV→RGB 在浏览器端完成，服务端与硬件仍使用 SDK 要求的 RGB。
+HSV→RGB 在浏览器端完成，服务端与硬件仍使用 SDK 要求的 RGB。`GET /api/state` 在原有 `zones` 之外还会返回 `kb` 与 `k20` 的实时状态；`POST /api/off` 与 `/api/restore` 同时作用于主板 + 键盘 + 音箱。
 
 ## 文件说明
 
 | 路径 | 说明 |
 |---|---|
-| `msi-rgb-server.ps1` | 本地 HTTP 服务 + Mystic Light SDK 桥接（网页控制台的后端） |
-| `web\index.html` | 网页前端（黑金风格、HSV 调色、单文件） |
+| `msi-rgb-server.ps1` | 本地 HTTP 服务 + Mystic Light SDK 桥接（网页控制台后端，含 MCHOSE 桥接调用） |
+| `mchose\mchose_kb.py` | Mix 87-III 键盘 HID 控制 |
+| `mchose\mchose_k20.py` | K20 音箱 HID 控制 |
+| `mchose\mchose_bridge.py` | 供 PowerShell 服务端调用的 JSON CLI 桥接 |
+| `web\index.html` | 网页前端（黑金风格、三设备切换、HSV 调色、单文件） |
 | `msi-rgb-power.ps1` | 一键开关灯 / 状态查看 |
 | `msi-rgb.ps1` | 自提权命令行工具 |
 | `msi-rgb-gui.ps1` | 早期 WinForms 界面（备用） |
