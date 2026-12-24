@@ -800,6 +800,19 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     return false;
   }
 
+  // Whether an effect is animated (drives the rotating ring dot on the stage dial).
+  function styleIsFlow(style) {
+    if (typeof style === 'string' && style.startsWith('KB:')) {
+      const id = parseInt(style.slice(3), 10);
+      return !(id === 2 || id === 3); // 线性渐变 / 常亮 are static
+    }
+    if (typeof style === 'string' && style.startsWith('K20:')) {
+      const m = parseInt(style.slice(4), 10);
+      return !(m === 0 || m === 1); // 关闭 / 单色凝光 are static
+    }
+    return !STATIC_STYLES.has(style);
+  }
+
   function setDeviceColor(r, g, b) {
     const hsv = rgbToHsv(clampByte(r), clampByte(g), clampByte(b));
     if (hsv.s > 0 && hsv.v > 0) state.h = hsv.h;
@@ -834,7 +847,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     wrap.style.setProperty('--ringcol', ring);
     wrap.style.setProperty('--ringglow', off ? 'transparent' : `rgba(${r},${g},${b},.55)`);
     wrap.classList.toggle('is-off', off);
-    wrap.classList.toggle('is-flow', !STATIC_STYLES.has(style));
+    wrap.classList.toggle('is-flow', !off && styleIsFlow(style));
   }
 
   function setRange(id, outId, val, max, text) {
