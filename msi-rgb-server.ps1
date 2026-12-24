@@ -128,14 +128,16 @@ function Open-Browser([string]$target) {
     foreach ($c in $candidates) { if ($c -and (Test-Path -LiteralPath $c)) { $edge = $c; break } }
     try {
         if ($edge) {
-            # Default 16:9 window (1600x900, clamped to the desktop), centered on the primary monitor.
-            $w = 1600; $h = 900; $x = $null; $y = $null
+            # Default window size: 1879x1171 (fits the full control deck), clamped to the desktop, centered.
+            $w = 1879; $h = 1171; $x = $null; $y = $null
             try {
                 Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
                 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
                 if ($wa.Width -gt 0 -and $wa.Height -gt 0) {
-                    $w = [Math]::Min(1600, [Math]::Max(960, $wa.Width - 80))
-                    $h = [int][Math]::Round($w * 9 / 16)
+                    $maxW = [Math]::Max(800, $wa.Width - 80)
+                    $maxH = [Math]::Max(600, $wa.Height - 80)
+                    if ($w -gt $maxW) { $h = [int][Math]::Round($h * $maxW / $w); $w = $maxW }
+                    if ($h -gt $maxH) { $w = [int][Math]::Round($w * $maxH / $h); $h = $maxH }
                     $x = $wa.Left + [int](($wa.Width - $w) / 2)
                     $y = $wa.Top + [int](($wa.Height - $h) / 2)
                 }
@@ -146,7 +148,7 @@ function Open-Browser([string]$target) {
             $edgeArgs = @("--app=$target", "--window-size=$w,$h", "--user-data-dir=$profileDir", '--no-first-run', '--no-default-browser-check')
             if ($null -ne $x -and $null -ne $y) { $edgeArgs += "--window-position=$x,$y" }
             Start-Process -FilePath $edge -ArgumentList $edgeArgs | Out-Null
-            # Edge may reuse an existing app window and ignore --window-size; enforce 16:9 asynchronously.
+            # Edge may reuse an existing app window and ignore --window-size; enforce the default size asynchronously.
             $fit = Join-Path $root 'scripts\fit-lighting-window.ps1'
             if (Test-Path -LiteralPath $fit) {
                 Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(

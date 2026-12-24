@@ -1,5 +1,5 @@
-# Wait for the lighting console Edge app window and fit it to a 16:9 rectangle centered on the primary monitor.
-param([int]$WaitSeconds = 20, [int]$Width = 1600)
+# Wait for the lighting console Edge app window and fit it to the default size centered on the primary monitor.
+param([int]$WaitSeconds = 20, [int]$Width = 1879, [int]$Height = 1171)
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type @"
@@ -30,8 +30,11 @@ while ((Get-Date) -lt $deadline) {
 if ($targets.Count -eq 0) { exit 0 }
 
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$w = [Math]::Min($Width, [Math]::Max(960, $wa.Width - 80))
-$h = [int][Math]::Round($w * 9 / 16)
+$w = $Width; $h = $Height
+$maxW = [Math]::Max(800, $wa.Width - 80)
+$maxH = [Math]::Max(600, $wa.Height - 80)
+if ($w -gt $maxW) { $h = [int][Math]::Round($h * $maxW / $w); $w = $maxW }
+if ($h -gt $maxH) { $w = [int][Math]::Round($w * $maxH / $h); $h = $maxH }
 $x = $wa.Left + [int](($wa.Width - $w) / 2)
 $y = $wa.Top + [int](($wa.Height - $h) / 2)
 
