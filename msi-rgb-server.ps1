@@ -59,7 +59,29 @@ function Open-Browser([string]$target) {
     foreach ($c in $candidates) { if ($c -and (Test-Path -LiteralPath $c)) { $edge = $c; break } }
     try {
         if ($edge) {
-            Start-Process -FilePath $edge -ArgumentList @("--app=$target", '--window-size=1360,920') | Out-Null
+            # Default 16:9 window (1600x900, clamped to the desktop), centered on the primary monitor.
+            $w = 1600; $h = 900; $x = $null; $y = $null
+            try {
+                Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+                $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+                if ($wa.Width -gt 0 -and $wa.Height -gt 0) {
+                    $w = [Math]::Min(1600, [Math]::Max(960, $wa.Width - 80))
+                    $h = [int][Math]::Round($w * 9 / 16)
+                    $x = $wa.Left + [int](($wa.Width - $w) / 2)
+                    $y = $wa.Top + [int](($wa.Height - $h) / 2)
+                }
+            } catch { }
+            $edgeArgs = @("--app=$target", "--window-size=$w,$h")
+            if ($null -ne $x -and $null -ne $y) { $edgeArgs += "--window-position=$x,$y" }
+            Start-Process -FilePath $edge -ArgumentList $edgeArgs | Out-Null
+            # Edge may reuse an existing app window and ignore --window-size; enforce 16:9 asynchronously.
+            $fit = Join-Path $root 'scripts\fit-lighting-window.ps1'
+            if (Test-Path -LiteralPath $fit) {
+                Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
+                    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+                    '-File', ('"' + $fit + '"')
+                ) | Out-Null
+            }
         } else {
             Start-Process $target | Out-Null
         }
