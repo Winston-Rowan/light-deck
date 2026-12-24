@@ -257,7 +257,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
 /* 灯效风格 */
 .styles{
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;
-  max-height:138px; overflow-y:auto; padding-right:4px;
+  height:138px; overflow-y:auto; padding-right:4px;
   scrollbar-width:thin; scrollbar-color:rgba(232,213,174,.22) transparent;
   overscroll-behavior:contain;
 }
@@ -515,7 +515,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
 @media (max-height: 800px) and (min-width: 1021px){
   .dial-wrap{width:clamp(270px, min(46vmin, 420px), 430px)}
   .layout{padding-top:2px; padding-bottom:2px}
-  .styles{max-height:94px}
+  .styles{height:94px}
   .panel{gap:11px}
   .color-top .swatch{width:44px; height:44px}
   .apply{height:46px}
