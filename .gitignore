@@ -5,3 +5,7 @@ out/
 decomp/
 *.log
 *.tmp
+
+# Python
+__pycache__/
+*.pyc
