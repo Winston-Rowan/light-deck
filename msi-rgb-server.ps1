@@ -523,7 +523,9 @@ try {
                 $r = if ($null -ne $data.r) { [int]$data.r } else { 0 }
                 $g = if ($null -ne $data.g) { [int]$data.g } else { 0 }
                 $b = if ($null -ne $data.b) { [int]$data.b } else { 0 }
-                $resK20 = Invoke-Mchose @('k20-set', [string]$mode, [string]$r, [string]$g, [string]$b)
+                $bright = if ($null -ne $data.brightness) { [int]$data.brightness } else { 100 }
+                $cycle = if ($null -ne $data.cycle) { [int]$data.cycle } else { 2 }
+                $resK20 = Invoke-Mchose @('k20-apply', [string]$mode, [string]$r, [string]$g, [string]$b, [string]$bright, [string]$cycle)
                 Send-Json $res ([ordered]@{ ok = $true; message = 'Applied'; k20 = $resK20.k20 })
             }
             elseif ($method -eq 'GET' -and $path -eq '/api/automation') {

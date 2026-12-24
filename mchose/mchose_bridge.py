@@ -4,6 +4,7 @@ Usage (run with D:\\Python_venv\\mchose\\Scripts\\python.exe):
   mchose_bridge.py state
   mchose_bridge.py kb-set <effect> <r> <g> <b> <brightness> <speed>
   mchose_bridge.py k20-set <mode> <r> <g> <b>
+  mchose_bridge.py k20-apply <mode> <r> <g> <b> <brightness> <cycle>
   mchose_bridge.py kb-off | kb-on | k20-off | k20-on
   mchose_bridge.py off | on | status
 
@@ -109,8 +110,23 @@ def k20_set(mode, r, g, b):
     d = K20()
     try:
         d.set_color(int(r), int(g), int(b))
-        time.sleep(0.05)
+        time.sleep(0.08)
         d.set_mode(int(mode))
+    finally:
+        d.close()
+    time.sleep(0.15)
+    return _k20_state()
+
+
+def k20_apply(mode, r, g, b, brightness, cycle):
+    """Set color + mode + detail (brightness/cycle last because a mode switch resets them)."""
+    d = K20()
+    try:
+        d.set_color(int(r), int(g), int(b))
+        time.sleep(0.08)
+        d.set_mode(int(mode))
+        time.sleep(0.08)
+        d.set_detail(int(mode), int(brightness), int(cycle))
     finally:
         d.close()
     time.sleep(0.15)
@@ -161,6 +177,9 @@ def main(argv):
         elif act == 'k20-set':
             mode, r, g, b = (int(x) for x in argv[1:5])
             print(json.dumps({'ok': True, 'k20': k20_set(mode, r, g, b)}, ensure_ascii=False))
+        elif act == 'k20-apply':
+            mode, r, g, b, bright, cycle = (int(x) for x in argv[1:7])
+            print(json.dumps({'ok': True, 'k20': k20_apply(mode, r, g, b, bright, cycle)}, ensure_ascii=False))
         elif act == 'kb-off':
             print(json.dumps({'ok': True, 'kb': kb_off(True)}, ensure_ascii=False))
         elif act == 'kb-on':

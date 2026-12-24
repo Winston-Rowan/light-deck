@@ -740,6 +740,19 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     0: '关闭', 1: '单色凝光', 2: '幻彩逐浪', 3: '氛围呼吸',
     4: '音乐律动', 5: '炫彩漾波', 6: '纯色旋影', 7: '华光漫延'
   };
+  // Official K20 speed levels 1..10 -> protocol cycle value
+  const K20_SPEED_CYCLES = [156, 56, 41, 26, 16, 11, 9, 6, 4, 2];
+
+  function nearestK20SpeedLevel(cycle) {
+    const c = Number(cycle);
+    if (!Number.isFinite(c)) return 1;
+    let best = 0, bestDiff = Infinity;
+    K20_SPEED_CYCLES.forEach((v, i) => {
+      const d = Math.abs(v - c);
+      if (d < bestDiff) { bestDiff = d; best = i; }
+    });
+    return best + 1;
+  }
 
   const state = {
     activeDevice: readStore('lighting.activeDevice') || 'mb',
@@ -987,11 +1000,11 @@ input[type=text]{user-select:text;-webkit-user-select:text}
   }
 
   function renderSegs() {
-    const kb = state.activeDevice === 'kb';
-    const bfmt = kb ? (i) => String(i * 20) : null;
+    const pct = state.activeDevice !== 'mb';
+    const bfmt = pct ? (i) => String(i * 20) : null;
     buildSegs($('#brightSegs'), state.maxBrightness, state.brightness, (v) => { state.brightness = v; }, bfmt);
     buildSegs($('#speedSegs'), state.maxSpeed, state.speed, (v) => { state.speed = v; });
-    $('#brightVal').textContent = kb ? `${state.brightness * 20} / 100` : `${state.brightness} / ${state.maxBrightness}`;
+    $('#brightVal').textContent = pct ? `${state.brightness * 20} / 100` : `${state.brightness} / ${state.maxBrightness}`;
     $('#speedVal').textContent = `${state.speed} / ${state.maxSpeed}`;
   }
 
@@ -1038,10 +1051,16 @@ input[type=text]{user-select:text;-webkit-user-select:text}
       if (k20.available) {
         state.style = 'K20:' + (Number(k20.mode) || 0);
         setDeviceColor(k20.r, k20.g, k20.b);
+        state.maxBrightness = 5;
+        state.brightness = Math.min(5, Math.max(1, Math.round((Number(k20.brightness) || 100) / 20)));
+        state.maxSpeed = K20_SPEED_CYCLES.length;
+        state.speed = nearestK20SpeedLevel(k20.param);
       } else {
         state.style = 'K20:0';
+        state.maxBrightness = 5; state.brightness = 5;
+        state.maxSpeed = K20_SPEED_CYCLES.length; state.speed = 2;
       }
-      if (fx) fx.style.display = 'none';
+      if (fx) fx.style.display = '';
       renderStyles(K20_MODES.map((m) => 'K20:' + m));
       panelTag.textContent = '音箱 · K20';
       $('#dialZone').textContent = '音箱 · K20';
@@ -1216,9 +1235,10 @@ input[type=text]{user-select:text;-webkit-user-select:text}
         if (data.kb) state.kb = data.kb;
       } else if (dev === 'k20') {
         const mode = parseInt(String(state.style).split(':')[1], 10) || 0;
+        const cycle = K20_SPEED_CYCLES[Math.min(K20_SPEED_CYCLES.length, Math.max(1, state.speed)) - 1];
         data = await api('/api/mchose/k20', {
           method: 'POST',
-          body: { mode, r: rgb.r, g: rgb.g, b: rgb.b }
+          body: { mode, r: rgb.r, g: rgb.g, b: rgb.b, brightness: state.brightness * 20, cycle }
         });
         if (data.k20) state.k20 = data.k20;
       } else {

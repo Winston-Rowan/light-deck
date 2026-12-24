@@ -64,6 +64,11 @@ class K20:
         p = bytes([0xBC, 0x21, 0x06, mode & 0xFF]) + b'\x00' * 12
         return self._tx(p)
 
+    def set_detail(self, mode, brightness, cycle):
+        """Set mode + brightness (0-100) + cycle (speed value, e.g. 156/56/41/26/16/11/9/6/4/2)."""
+        p = bytes([0xBC, 0x21, 0x03, mode & 0xFF, brightness & 0xFF, cycle & 0xFF]) + b'\x00' * 10
+        return self._tx(p)
+
     def set_effect(self, value):
         p = bytes([0xBC, 0x21, 0x05, 0x03, value & 0xFF]) + b'\x00' * 10
         return self._tx(p)
