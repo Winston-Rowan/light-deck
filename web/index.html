@@ -698,8 +698,19 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     { hex: '#FFF4E0', name: '暖白' }
   ];
   const KB_EFFECT_IDS = Array.from({ length: 22 }, (_, i) => i + 1);
-  const KB_LABEL_OVERRIDES = { 3: '常亮' };
+  // Mix 87-III (CZ family) effect names, from the official HUB layout (light-1..light-22)
+  const KB_EFFECT_NAMES = {
+    1: '七彩循环', 2: '线性渐变', 3: '常亮', 4: '呼吸', 5: '迪斯科', 6: '横向波浪',
+    7: '纵向波浪', 8: '中心扩散', 9: '星光闪烁', 10: '中心回旋', 11: '底部升降',
+    12: '往复回弹', 13: '按键涟漪', 14: '常亮涟漪', 15: '按键残影', 16: '按键烟花',
+    17: '按键光柱', 18: '斜向流光', 19: '激光雨', 20: '光点闪烁', 21: '烟花', 22: '三角回弹'
+  };
   const K20_MODES = [0, 1, 2, 3, 4, 5, 6, 7];
+  // MCHOSE K20 headset lighting modes (official HUB k20Mode1..7)
+  const K20_MODE_NAMES = {
+    0: '关闭', 1: '单色凝光', 2: '幻彩逐浪', 3: '氛围呼吸',
+    4: '音乐律动', 5: '炫彩漾波', 6: '纯色旋影', 7: '华光漫延'
+  };
 
   const state = {
     activeDevice: readStore('lighting.activeDevice') || 'mb',
@@ -773,11 +784,11 @@ input[type=text]{user-select:text;-webkit-user-select:text}
   const styleLabel = (s) => {
     if (typeof s === 'string' && s.startsWith('KB:')) {
       const id = parseInt(s.slice(3), 10);
-      return KB_LABEL_OVERRIDES[id] || ('灯效 ' + id);
+      return KB_EFFECT_NAMES[id] || ('灯效 ' + id);
     }
     if (typeof s === 'string' && s.startsWith('K20:')) {
       const m = parseInt(s.slice(4), 10);
-      return m === 0 ? '关闭' : ('模式 ' + m);
+      return K20_MODE_NAMES[m] || ('模式 ' + m);
     }
     return STYLE_LABELS[s] || s;
   };
