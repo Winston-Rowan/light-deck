@@ -371,6 +371,23 @@ input[type=text]{user-select:text;-webkit-user-select:text}
   box-shadow:0 0 16px rgba(232,213,174,.18);
 }
 
+.auto-inline{display:inline-flex; align-items:center; gap:.5em}
+.auto-zh{
+  font-family:var(--ui); font-weight:300; font-size:clamp(10px,1.08vw,12px);
+  letter-spacing:.2em; color:var(--gold-dim); white-space:nowrap;
+}
+.auto-time{
+  width:82px; flex:none; padding:3px 6px; border:1px solid var(--gold-line); border-radius:8px;
+  background:rgba(255,255,255,.03); color:var(--paper); font-size:11px; color-scheme:dark;
+}
+.auto-time:focus{outline:1px solid rgba(232,213,174,.55); outline-offset:2px}
+.toggle{
+  width:34px; height:18px; flex:none; border-radius:99px; border:1px solid var(--gold-line);
+  background:rgba(255,255,255,.04); position:relative; padding:0; transition:.25s var(--ease);
+}
+.toggle span{position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--gold-dim); transition:.25s var(--ease)}
+.toggle.is-on{background:rgba(232,213,174,.2); border-color:rgba(232,213,174,.55)}
+.toggle.is-on span{left:18px; background:var(--gold-hi); box-shadow:0 0 8px rgba(232,213,174,.55)}
 .live-note{
   display:flex; align-items:center; justify-content:center; gap:.7em;
   padding:.75em 0 .1em;
@@ -624,6 +641,17 @@ input[type=text]{user-select:text;-webkit-user-select:text}
 
 <footer class="footer">
   <div class="actions">
+    <div class="auto-inline" title="每天定时关闭全部灯光">
+      <span class="auto-zh">定时关灯</span>
+      <input type="time" class="auto-time" id="autoOffTime" value="22:00" step="60" aria-label="定时关灯时间">
+      <button type="button" class="toggle" id="autoOffToggle" role="switch" aria-checked="false" aria-label="定时关灯"><span></span></button>
+    </div>
+    <span class="divider" aria-hidden="true"></span>
+    <div class="auto-inline" title="登录后恢复关灯前的灯效">
+      <span class="auto-zh">开机恢复</span>
+      <button type="button" class="toggle" id="startupToggle" role="switch" aria-checked="false" aria-label="开机恢复"><span></span></button>
+    </div>
+    <span class="divider" aria-hidden="true"></span>
     <button type="button" class="ghost" id="offBtn"><span class="ghost-led" aria-hidden="true"></span><span id="offBtnLabel">关闭灯效</span></button>
     <span class="divider" aria-hidden="true"></span>
     <button type="button" class="ghost" id="restoreBtn">恢复原状</button>
@@ -725,6 +753,10 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     speed: 1, maxSpeed: 3,
     busy: false,
     online: false
+  };
+  const automation = {
+    autoOff: { enabled: false, time: '22:00' },
+    startupRestore: { enabled: false }
   };
 
   function readStore(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -1076,6 +1108,49 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     else $('#footerNote').textContent = `${state.device} · MYSTIC LIGHT SDK`;
   }
 
+  function syncAutomationUi() {
+    const a = automation.autoOff;
+    const t = $('#autoOffToggle');
+    t.classList.toggle('is-on', !!a.enabled);
+    t.setAttribute('aria-checked', a.enabled ? 'true' : 'false');
+    const timeEl = $('#autoOffTime');
+    if (document.activeElement !== timeEl && a.time) timeEl.value = a.time;
+    const st = $('#startupToggle');
+    st.classList.toggle('is-on', !!automation.startupRestore.enabled);
+    st.setAttribute('aria-checked', automation.startupRestore.enabled ? 'true' : 'false');
+  }
+
+  async function loadAutomation() {
+    try {
+      const data = await api('/api/automation');
+      if (data.autoOff) automation.autoOff = { enabled: !!data.autoOff.enabled, time: data.autoOff.time || '22:00' };
+      if (data.startupRestore) automation.startupRestore = { enabled: !!data.startupRestore.enabled };
+      syncAutomationUi();
+    } catch (e) { /* keep current UI state */ }
+  }
+
+  async function saveAutomation() {
+    const timeEl = $('#autoOffTime');
+    if (timeEl.value) automation.autoOff.time = timeEl.value;
+    try {
+      const data = await api('/api/automation', {
+        method: 'POST',
+        body: {
+          autoOff: { enabled: !!automation.autoOff.enabled, time: automation.autoOff.time },
+          startupRestore: { enabled: !!automation.startupRestore.enabled }
+        }
+      });
+      if (data.autoOff) automation.autoOff = { enabled: !!data.autoOff.enabled, time: data.autoOff.time || automation.autoOff.time };
+      if (data.startupRestore) automation.startupRestore = { enabled: !!data.startupRestore.enabled };
+      syncAutomationUi();
+      return true;
+    } catch (err) {
+      toast('自动化设置失败 · ' + err.message);
+      await loadAutomation();
+      return false;
+    }
+  }
+
   function setOnline(online) {
     state.online = online;
     const chip = $('#connChip');
@@ -1324,9 +1399,29 @@ input[type=text]{user-select:text;-webkit-user-select:text}
 
     $('#offBtn').addEventListener('click', offCurrent);
     $('#restoreBtn').addEventListener('click', restoreState);
-    $('#refreshBtn').addEventListener('click', () => loadState({ toast: true }));
+    $('#refreshBtn').addEventListener('click', () => { loadState({ toast: true }); loadAutomation(); });
     $('#quitBtn').addEventListener('click', shutdownServer);
-    $('#retryBtn').addEventListener('click', () => { $('#retryBtn').hidden = false; loadState({ toast: false }); });
+    $('#retryBtn').addEventListener('click', () => { $('#retryBtn').hidden = false; loadState({ toast: false }); loadAutomation(); });
+
+    $('#autoOffToggle').addEventListener('click', async () => {
+      automation.autoOff.enabled = !automation.autoOff.enabled;
+      const ok = await saveAutomation();
+      if (ok) toast(automation.autoOff.enabled ? `已开启定时关灯 · 每天 ${automation.autoOff.time}` : '已关闭定时关灯');
+    });
+    $('#autoOffTime').addEventListener('change', async () => {
+      const v = $('#autoOffTime').value;
+      if (!v) return;
+      automation.autoOff.time = v;
+      if (automation.autoOff.enabled) {
+        const ok = await saveAutomation();
+        if (ok) toast('定时关灯时间已更新 · 每天 ' + automation.autoOff.time);
+      }
+    });
+    $('#startupToggle').addEventListener('click', async () => {
+      automation.startupRestore.enabled = !automation.startupRestore.enabled;
+      const ok = await saveAutomation();
+      if (ok) toast(automation.startupRestore.enabled ? '已开启开机恢复' : '已关闭开机恢复');
+    });
   }
 
   function init() {
@@ -1336,6 +1431,7 @@ input[type=text]{user-select:text;-webkit-user-select:text}
     bindEvents();
     renderPreview();
     loadState();
+    loadAutomation();
   }
 
   init();

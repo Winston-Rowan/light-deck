@@ -13,6 +13,9 @@ $dllPath = Join-Path $root 'bin\MysticLight_SDK_x64.dll'
 $mchoseBridge = Join-Path $root 'mchose\mchose_bridge.py'
 $pyPath = if ($env:MCHOSE_PYTHON) { $env:MCHOSE_PYTHON } else { 'D:\Python_venv\mchose\Scripts\python.exe' }
 $script:mchoseReady = (Test-Path -LiteralPath $pyPath) -and (Test-Path -LiteralPath $mchoseBridge)
+$autoOffTaskName = 'MSI RGB Off 2200'
+$startupDir = [Environment]::GetFolderPath('Startup')
+$startupLnk = Join-Path $startupDir ('MSI RGB ' + [char]0x5F00 + [char]0x673A + [char]0x6062 + [char]0x590D + '.lnk')
 
 function Write-Log([string]$msg) {
     try {
@@ -48,6 +51,72 @@ function Get-MchoseState {
             k20 = [ordered]@{ available = $false; error = $err }
         }
     }
+}
+
+function Get-AutomationState {
+    $autoOff = [ordered]@{ enabled = $false; time = '22:00' }
+    try {
+        $task = Get-ScheduledTask -TaskName $autoOffTaskName -ErrorAction Stop
+        $autoOff.enabled = ($task.State -ne 'Disabled')
+        $trig = @($task.Triggers) | Select-Object -First 1
+        if ($trig -and $trig.StartBoundary) {
+            try {
+                $dt = [datetime]::Parse($trig.StartBoundary)
+                $autoOff.time = $dt.ToString('HH:mm')
+            } catch { }
+        }
+    } catch { }
+    return [ordered]@{
+        ok = $true
+        autoOff = $autoOff
+        startupRestore = [ordered]@{ enabled = (Test-Path -LiteralPath $startupLnk) }
+    }
+}
+
+function Set-AutomationState($data) {
+    if ($null -ne $data.autoOff) {
+        $enabled = [bool]$data.autoOff.enabled
+        $time = if ($data.autoOff.time) { [string]$data.autoOff.time } else { '22:00' }
+        if ($time -notmatch '^([01]?\d|2[0-3]):[0-5]\d$') { throw ("Invalid time '" + $time + "' (HH:mm expected).") }
+        $parts = $time.Split(':')
+        $timeStr = ('{0:D2}:{1:D2}' -f [int]$parts[0], [int]$parts[1])
+        if ($enabled) {
+            $at = [datetime]::ParseExact($timeStr, 'HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
+            $trigger = New-ScheduledTaskTrigger -Daily -At $at
+            $vbs = Join-Path $root 'scripts\power-off.vbs'
+            $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
+            $action = New-ScheduledTaskAction -Execute $wscript -Argument ('//nologo "' + $vbs + '"') -WorkingDirectory $root
+            $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+            $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+            $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+            Register-ScheduledTask -TaskName $autoOffTaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+            Write-Log ("automation: auto-off enabled at " + $timeStr)
+        } else {
+            try { Unregister-ScheduledTask -TaskName $autoOffTaskName -Confirm:$false -ErrorAction Stop } catch { }
+            Write-Log 'automation: auto-off disabled'
+        }
+    }
+    if ($null -ne $data.startupRestore) {
+        $enabled = [bool]$data.startupRestore.enabled
+        if ($enabled) {
+            $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
+            $vbs = Join-Path $root 'scripts\startup-on.vbs'
+            $ws = New-Object -ComObject WScript.Shell
+            $sc = $ws.CreateShortcut($startupLnk)
+            $sc.TargetPath = $wscript
+            $sc.Arguments = '//nologo "' + $vbs + '"'
+            $sc.WorkingDirectory = $root
+            $sc.IconLocation = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') + ',0'
+            $sc.Description = 'MSI RGB startup restore'
+            $sc.WindowStyle = 7
+            $sc.Save()
+            Write-Log 'automation: startup restore enabled'
+        } else {
+            if (Test-Path -LiteralPath $startupLnk) { Remove-Item -LiteralPath $startupLnk -Force }
+            Write-Log 'automation: startup restore disabled'
+        }
+    }
+    return Get-AutomationState
 }
 
 function Open-Browser([string]$target) {
@@ -454,6 +523,13 @@ try {
                 $b = if ($null -ne $data.b) { [int]$data.b } else { 0 }
                 $resK20 = Invoke-Mchose @('k20-set', [string]$mode, [string]$r, [string]$g, [string]$b)
                 Send-Json $res ([ordered]@{ ok = $true; message = 'Applied'; k20 = $resK20.k20 })
+            }
+            elseif ($method -eq 'GET' -and $path -eq '/api/automation') {
+                Send-Json $res (Get-AutomationState)
+            }
+            elseif ($method -eq 'POST' -and $path -eq '/api/automation') {
+                $data = (Read-Body $req) | ConvertFrom-Json
+                Send-Json $res (Set-AutomationState $data)
             }
             elseif ($method -eq 'POST' -and $path -eq '/api/shutdown') {
                 Send-Json $res ([ordered]@{ ok = $true })
