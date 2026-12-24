@@ -71,7 +71,10 @@ function Open-Browser([string]$target) {
                     $y = $wa.Top + [int](($wa.Height - $h) / 2)
                 }
             } catch { }
-            $edgeArgs = @("--app=$target", "--window-size=$w,$h")
+            # Dedicated Edge profile so --window-size/--window-position are honored on every launch
+            # (the user's default Edge profile restores its remembered window bounds instead).
+            $profileDir = Join-Path $root 'out\edge-profile'
+            $edgeArgs = @("--app=$target", "--window-size=$w,$h", "--user-data-dir=$profileDir", '--no-first-run', '--no-default-browser-check')
             if ($null -ne $x -and $null -ne $y) { $edgeArgs += "--window-position=$x,$y" }
             Start-Process -FilePath $edge -ArgumentList $edgeArgs | Out-Null
             # Edge may reuse an existing app window and ignore --window-size; enforce 16:9 asynchronously.
